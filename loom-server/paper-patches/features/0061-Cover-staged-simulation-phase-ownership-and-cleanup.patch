@@ -5,10 +5,19 @@ Subject: [PATCH] Cover staged simulation phase ownership and cleanup
 
 
 diff --git a/src/test/java/net/minecraft/server/level/SerialSimulationFallbackTest.java b/src/test/java/net/minecraft/server/level/SerialSimulationFallbackTest.java
-index 02c303d194c99590978b06e4f52097c0f19a67fb..c19260291e1831a1e007d8769ff78d681678d736 100644
+index 02c303d194c99590978b06e4f52097c0f19a67fb..6e441ec6e4ab74fcc42b9f307af8ff18f3a7a93b 100644
 --- a/src/test/java/net/minecraft/server/level/SerialSimulationFallbackTest.java
 +++ b/src/test/java/net/minecraft/server/level/SerialSimulationFallbackTest.java
-@@ -47,6 +47,42 @@ class SerialSimulationFallbackTest {
+@@ -21,6 +21,8 @@ import net.minecraft.world.level.Level;
+ import net.minecraft.world.level.chunk.LevelChunk;
+ import net.minecraft.world.level.entity.EntityTickList;
+ import net.minecraft.world.level.gamerules.GameRules;
++import net.minecraft.world.phys.AABB;
++import net.minecraft.world.phys.Vec3;
+ import org.bukkit.support.environment.Normal;
+ import org.junit.jupiter.api.Test;
+ import static org.junit.jupiter.api.Assertions.*;
+@@ -47,6 +49,42 @@ class SerialSimulationFallbackTest {
          assertEquals(TickRegions.isParallelSimulationEnabled(), parallel(plan(f.world, chunks(-2, -1, 128, 129))));
      }
  
@@ -51,7 +60,7 @@ index 02c303d194c99590978b06e4f52097c0f19a67fb..c19260291e1831a1e007d8769ff78d68
      @Test
      void chunkPlanInvalidatesOnIdentityOrOrderChange() throws Exception {
          final Fixture f = new Fixture();
-@@ -126,6 +162,37 @@ class SerialSimulationFallbackTest {
+@@ -126,6 +164,37 @@ class SerialSimulationFallbackTest {
          f.assertEntityTicks(entities);
      }
  
@@ -89,12 +98,57 @@ index 02c303d194c99590978b06e4f52097c0f19a67fb..c19260291e1831a1e007d8769ff78d68
      @Test
      void oneEntityRegionRecordsItsElapsedTime() throws Exception {
          final Fixture f = new Fixture();
+@@ -172,6 +241,10 @@ class SerialSimulationFallbackTest {
+                 assertTrue(RegionTickStaging.isStaging());
+                 final ChunkPos pos = entity.chunkPosition();
+                 assertTrue(TickRegions.isCurrentThreadOwnerQuiet(f.world, pos.x(), pos.z(), pos.x(), pos.z()));
++                if (pos.x() == -1) {
++                    // This is a fixed cell boundary for every configured simulation shift.
++                    assertTrue(TickThread.isTickThreadFor(f.world, 0, pos.z()));
++                }
+             }
+             seen.add(entity);
+             return null;
+@@ -186,6 +259,24 @@ class SerialSimulationFallbackTest {
+         verify(diagnostics).record(eq(LoomTickSectionDiagnostics.ENTITY_TICK), longThat(value -> value > 0L));
+     }
+ 
++    @Test
++    void riderOutsideTheVehicleHaloFallsBackToTheFullWorldOwner() throws Exception {
++        final Fixture f = new Fixture();
++        final List<Entity> entities = f.entities(-1, 128);
++        final Entity vehicle = entities.getFirst();
++        final Entity passenger = entity(2, false);
++        when(vehicle.getPassengers()).thenReturn(List.of(passenger));
++        f.assertEntityTicks(entities);
++    }
++
++    @Test
++    void motionBeyondTheHaloFallsBackToTheFullWorldOwner() throws Exception {
++        final Fixture f = new Fixture();
++        final List<Entity> entities = f.entities(-1, 128);
++        when(entities.getFirst().getDeltaMovement()).thenReturn(new Vec3(64.0, 0.0, 0.0));
++        f.assertEntityTicks(entities);
++    }
++
+     @Test
+     void parallelFailureRestoresTheWorldContext() throws Exception {
+         final Fixture f = new Fixture();
+@@ -292,6 +383,8 @@ class SerialSimulationFallbackTest {
+         final Entity entity = mock(Entity.class);
+         when(entity.chunkPosition()).thenReturn(new ChunkPos(x, 0));
+         when(entity.requiresFullLevelTickOwnership()).thenReturn(owner);
++        when(entity.getDeltaMovement()).thenReturn(Vec3.ZERO);
++        when(entity.getBoundingBox()).thenReturn(new AABB(x * 16.0 + 0.2, 0, 0.2, x * 16.0 + 0.8, 1, 0.8));
+         return entity;
+     }
+     private static LevelChunk[] chunks(final int... positions) throws Exception {
 diff --git a/src/test/java/net/minecraft/server/threading/StagedSimulationRegionPlanTest.java b/src/test/java/net/minecraft/server/threading/StagedSimulationRegionPlanTest.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..3f8dbc8afc3d4f597df7ef895bf3c38142b986ec
+index 0000000000000000000000000000000000000000..1fb10f5c8332b8ed3e2248bb198c03e98246de0c
 --- /dev/null
 +++ b/src/test/java/net/minecraft/server/threading/StagedSimulationRegionPlanTest.java
-@@ -0,0 +1,215 @@
+@@ -0,0 +1,274 @@
 +package net.minecraft.server.threading;
 +
 +import ca.spottedleaf.moonrise.common.util.TickThread;
@@ -108,7 +162,11 @@ index 0000000000000000000000000000000000000000..3f8dbc8afc3d4f597df7ef895bf3c381
 +import net.minecraft.world.InteractionHand;
 +import net.minecraft.world.entity.LivingEntity;
 +import net.minecraft.world.entity.PathfinderMob;
++import net.minecraft.world.entity.ai.Brain;
++import net.minecraft.world.entity.ai.behavior.MeleeAttack;
 +import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
++import net.minecraft.world.entity.ai.memory.MemoryModuleType;
++import net.minecraft.world.entity.ai.memory.NearestVisibleLivingEntities;
 +import net.minecraft.world.entity.ai.sensing.Sensing;
 +import net.minecraft.world.level.Level;
 +import org.bukkit.support.environment.Normal;
@@ -199,6 +257,61 @@ index 0000000000000000000000000000000000000000..3f8dbc8afc3d4f597df7ef895bf3c381
 +            plan.runFromCurrentContext();
 +            if (!currentTarget) {
 +                when(attacker.getTarget()).thenReturn(null);
++            }
++            RegionTickStaging.applyAndClear(staging, f.world);
++            RegionTickStaging.applyAndClear(staging, f.world);
++        });
++        final int attacks = currentTarget ? 1 : 0;
++        verify(attacker, times(attacks)).swingForAttack(InteractionHand.MAIN_HAND);
++        verify(attacker, times(attacks)).doHurtTarget(f.world, target);
++    }
++
++    @ParameterizedTest
++    @ValueSource(booleans = {true, false})
++    void crossRegionBrainMeleeRunsOnTheWorldOwnerWithItsOriginalTarget(final boolean currentTarget) throws Exception {
++        final Fixture f = new Fixture();
++        final PathfinderMob attacker = mock(PathfinderMob.class);
++        final LivingEntity target = mock(LivingEntity.class);
++        final NearestVisibleLivingEntities visible = mock(NearestVisibleLivingEntities.class);
++        final Brain<PathfinderMob> brain = Brain.<PathfinderMob>provider(List.of(
++            MemoryModuleType.LOOK_TARGET, MemoryModuleType.ATTACK_TARGET,
++            MemoryModuleType.ATTACK_COOLING_DOWN, MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES
++        ), List.of(), ignored -> List.of()).makeBrain(attacker, Brain.Packed.EMPTY);
++        brain.setMemory(MemoryModuleType.ATTACK_TARGET, target);
++        brain.setMemory(MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES, visible);
++        doReturn(brain).when(attacker).getBrain();
++        when(attacker.level()).thenReturn(f.world);
++        when(attacker.isAlive()).thenReturn(true);
++        when(attacker.isWithinMeleeAttackRange(target)).thenReturn(true);
++        when(visible.contains(target)).thenReturn(true);
++        when(target.level()).thenReturn(f.world);
++        when(target.isAlive()).thenReturn(true);
++        when(target.getX()).thenReturn(128.0);
++        when(attacker.doHurtTarget(f.world, target)).thenAnswer(invocation -> {
++            f.assertFullOwner();
++            assertTrue(TickThread.isTickThreadFor(target));
++            return true;
++        });
++        final var attack = MeleeAttack.<PathfinderMob>create(20);
++        final var staging = RegionTickStaging.newSession();
++        final var plan = TickRegions.prepareSimulationRegionTasks(f.world, List.of(
++            f.task(0, 7, () -> {
++                assertFalse(TickThread.isTickThreadFor(target));
++                RegionTickStaging.begin(staging);
++                try {
++                    assertTrue(attack.trigger(f.world, attacker, 0));
++                    assertTrue(brain.hasMemoryValue(MemoryModuleType.ATTACK_COOLING_DOWN));
++                    verify(attacker, never()).doHurtTarget(f.world, target);
++                } finally {
++                    RegionTickStaging.end();
++                }
++            }),
++            f.task(32, 39, () -> {})
++        ), "cross-region-brain-melee");
++        f.owned(() -> {
++            plan.runFromCurrentContext();
++            if (!currentTarget) {
++                brain.eraseMemory(MemoryModuleType.ATTACK_TARGET);
 +            }
 +            RegionTickStaging.applyAndClear(staging, f.world);
 +            RegionTickStaging.applyAndClear(staging, f.world);

@@ -1,0 +1,87 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 23:16:21 +0200
+Subject: [PATCH] Use the loaded UUID index for Bukkit entity lookup
+
+
+diff --git a/src/main/java/org/bukkit/craftbukkit/CraftServer.java b/src/main/java/org/bukkit/craftbukkit/CraftServer.java
+index 2b37e662bbeb49392f39eda0ace77b938f88a0df..8a361ddaa12be91bd863ce5f901b4c3548f977ae 100644
+--- a/src/main/java/org/bukkit/craftbukkit/CraftServer.java
++++ b/src/main/java/org/bukkit/craftbukkit/CraftServer.java
+@@ -2572,7 +2572,8 @@ public final class CraftServer implements Server {
+         Preconditions.checkArgument(uuid != null, "uuid cannot be null");
+ 
+         for (ServerLevel world : this.getServer().getAllLevels()) {
+-            net.minecraft.world.entity.Entity entity = world.getEntity(uuid);
++            // The UUID index exposes handles without entering each world's bulk entity view.
++            net.minecraft.world.entity.Entity entity = world.moonrise$getEntityLookup().get(uuid);
+             if (entity != null) {
+                 return entity.getBukkitEntity();
+             }
+diff --git a/src/main/java/org/bukkit/craftbukkit/CraftWorld.java b/src/main/java/org/bukkit/craftbukkit/CraftWorld.java
+index 80385365cfca8f884d6fc8e311237ce298bc1c76..558a87ee27100d3d65c8c42c6c02e566c764d8a8 100644
+--- a/src/main/java/org/bukkit/craftbukkit/CraftWorld.java
++++ b/src/main/java/org/bukkit/craftbukkit/CraftWorld.java
+@@ -1126,7 +1126,7 @@ public class CraftWorld extends CraftRegionAccessor implements World {
+     @Override
+     public Entity getEntity(UUID uuid) {
+         Preconditions.checkArgument(uuid != null, "UUID cannot be null");
+-        net.minecraft.world.entity.Entity entity = world.getEntity(uuid);
++        net.minecraft.world.entity.Entity entity = this.world.moonrise$getEntityLookup().get(uuid);
+         return entity == null ? null : entity.getBukkitEntity();
+     }
+     // Paper end
+diff --git a/src/test/java/org/bukkit/craftbukkit/EntityUuidLookupTest.java b/src/test/java/org/bukkit/craftbukkit/EntityUuidLookupTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..b4fb5adfec77a1ee2ecbe7824d9d8ab00d0c276f
+--- /dev/null
++++ b/src/test/java/org/bukkit/craftbukkit/EntityUuidLookupTest.java
+@@ -0,0 +1,48 @@
++package org.bukkit.craftbukkit;
++
++import ca.spottedleaf.moonrise.patches.chunk_system.level.entity.EntityLookup;
++import java.util.List;
++import java.util.UUID;
++import net.minecraft.server.dedicated.DedicatedServer;
++import net.minecraft.server.level.ServerLevel;
++import net.minecraft.server.threading.runtime.OwnerDomainExecutor;
++import org.bukkit.craftbukkit.entity.CraftEntity;
++import org.bukkit.support.environment.Normal;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertSame;
++import static org.mockito.Mockito.doCallRealMethod;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.never;
++import static org.mockito.Mockito.verify;
++import static org.mockito.Mockito.when;
++
++@Normal
++class EntityUuidLookupTest {
++    @Test
++    void serverLooksAcrossWorldsWithoutEnteringTheirBulkEntityViews() {
++        final UUID uuid = UUID.randomUUID();
++        final CraftServer server = mock(CraftServer.class);
++        final DedicatedServer handle = mock(DedicatedServer.class);
++        final ServerLevel first = mock(ServerLevel.class);
++        final ServerLevel second = mock(ServerLevel.class);
++        final EntityLookup firstIndex = mock(EntityLookup.class);
++        final EntityLookup secondIndex = mock(EntityLookup.class);
++        final net.minecraft.world.entity.Entity entity = mock(net.minecraft.world.entity.Entity.class);
++        final CraftEntity wrapper = mock(CraftEntity.class);
++        when(server.getServer()).thenReturn(handle);
++        when(first.getServer()).thenReturn(handle);
++        when(handle.getAllLevels()).thenReturn(List.of(first, second));
++        when(first.moonrise$getEntityLookup()).thenReturn(firstIndex);
++        when(second.moonrise$getEntityLookup()).thenReturn(secondIndex);
++        when(secondIndex.get(uuid)).thenReturn(entity);
++        when(entity.getBukkitEntity()).thenReturn(wrapper);
++        doCallRealMethod().when(server).getEntity(uuid);
++
++        try (var ignored = OwnerDomainExecutor.enter(OwnerDomainExecutor.region(first, 0, 0, 0, 0, "lookup-test"))) {
++            assertSame(wrapper, server.getEntity(uuid));
++        }
++        verify(first, never()).getEntity(uuid);
++        verify(second, never()).getEntity(uuid);
++    }
++}

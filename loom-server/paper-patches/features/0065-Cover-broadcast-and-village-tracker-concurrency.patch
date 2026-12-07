@@ -1,0 +1,143 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 23:16:21 +0200
+Subject: [PATCH] Cover broadcast and village tracker concurrency
+
+
+diff --git a/src/test/java/net/minecraft/server/level/ChunkBroadcastBatchTest.java b/src/test/java/net/minecraft/server/level/ChunkBroadcastBatchTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..289b7760374d66d624e44bc59a60e5bcc76911c4
+--- /dev/null
++++ b/src/test/java/net/minecraft/server/level/ChunkBroadcastBatchTest.java
+@@ -0,0 +1,56 @@
++package net.minecraft.server.level;
++
++import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
++import net.minecraft.util.profiling.ProfilerFiller;
++import net.minecraft.world.level.chunk.LevelChunk;
++import org.bukkit.support.environment.Normal;
++import org.junit.jupiter.api.Test;
++
++import static org.mockito.Mockito.CALLS_REAL_METHODS;
++import static org.mockito.Mockito.doAnswer;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.never;
++import static org.mockito.Mockito.verify;
++import static org.mockito.Mockito.when;
++
++@Normal
++class ChunkBroadcastBatchTest {
++    @Test
++    void changeQueuedDuringDeliveryIsBroadcastOnTheNextDrain() throws Exception {
++        final ServerChunkCache cache = mock(ServerChunkCache.class, CALLS_REAL_METHODS);
++        setField(cache, "level", mock(ServerLevel.class));
++        setField(cache, "chunkBroadcastLock", new Object());
++        setField(cache, "chunkHoldersToBroadcast", new ReferenceOpenHashSet<ChunkHolder>());
++        setField(cache, "broadcastingChunkHolders", new ReferenceOpenHashSet<ChunkHolder>());
++
++        final ChunkHolder first = mock(ChunkHolder.class);
++        final LevelChunk firstChunk = mock(LevelChunk.class);
++        when(first.hasChangesToBroadcast()).thenReturn(true);
++        when(first.getChunkToSend()).thenReturn(firstChunk);
++        final ChunkHolder second = mock(ChunkHolder.class);
++        final LevelChunk secondChunk = mock(LevelChunk.class);
++        when(second.hasChangesToBroadcast()).thenReturn(true);
++        when(second.getChunkToSend()).thenReturn(secondChunk);
++        doAnswer(call -> {
++            cache.onChunkReadyToSend(second);
++            return null;
++        }).when(first).broadcastChanges(firstChunk);
++
++        final var drain = ServerChunkCache.class.getDeclaredMethod("broadcastChangedChunks", ProfilerFiller.class);
++        drain.setAccessible(true);
++        final ProfilerFiller profiler = mock(ProfilerFiller.class);
++        cache.onChunkReadyToSend(first);
++        drain.invoke(cache, profiler);
++        verify(first).broadcastChanges(firstChunk);
++        verify(second, never()).broadcastChanges(secondChunk);
++        drain.invoke(cache, profiler);
++        drain.invoke(cache, profiler);
++        verify(second).broadcastChanges(secondChunk);
++    }
++
++    private static void setField(final ServerChunkCache cache, final String name, final Object value) throws Exception {
++        final var field = ServerChunkCache.class.getDeclaredField(name);
++        field.setAccessible(true);
++        field.set(cache, value);
++    }
++}
+diff --git a/src/test/java/net/minecraft/world/entity/ai/village/poi/VillageDistancePropagationTest.java b/src/test/java/net/minecraft/world/entity/ai/village/poi/VillageDistancePropagationTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..4d0dc06e8d226996ca2c1693b82e250fd7a292b8
+--- /dev/null
++++ b/src/test/java/net/minecraft/world/entity/ai/village/poi/VillageDistancePropagationTest.java
+@@ -0,0 +1,69 @@
++package net.minecraft.world.entity.ai.village.poi;
++
++import ca.spottedleaf.moonrise.common.misc.Delayed26WayDistancePropagator3D;
++import java.lang.management.ManagementFactory;
++import java.util.concurrent.CountDownLatch;
++import java.util.concurrent.FutureTask;
++import java.util.concurrent.TimeUnit;
++import java.util.concurrent.locks.LockSupport;
++import net.minecraft.core.SectionPos;
++import org.bukkit.support.environment.Normal;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++import static org.mockito.Mockito.CALLS_REAL_METHODS;
++import static org.mockito.Mockito.mock;
++
++@Normal
++class VillageDistancePropagationTest {
++    @Test
++    void simultaneousQueriesSeeTheCompletedPropagation() throws Exception {
++        final SectionPos source = SectionPos.of(24, 4, -10);
++        final SectionPos neighbor = SectionPos.of(25, 4, -10);
++        final CountDownLatch propagationStarted = new CountDownLatch(1);
++        final CountDownLatch resumePropagation = new CountDownLatch(1);
++        final Delayed26WayDistancePropagator3D tracker = new Delayed26WayDistancePropagator3D((coordinate, oldLevel, newLevel) -> {
++            if (coordinate == source.asLong()) {
++                propagationStarted.countDown();
++                try {
++                    assertTrue(resumePropagation.await(5, TimeUnit.SECONDS));
++                } catch (InterruptedException interrupted) {
++                    Thread.currentThread().interrupt();
++                    throw new AssertionError(interrupted);
++                }
++            }
++        });
++        tracker.setSource(source.asLong(), 7);
++        final PoiManager manager = mock(PoiManager.class, CALLS_REAL_METHODS);
++        final var field = PoiManager.class.getDeclaredField("villageDistanceTracker");
++        field.setAccessible(true);
++        field.set(manager, tracker);
++
++        final FutureTask<Integer> firstQuery = new FutureTask<>(() -> manager.sectionsToVillage(source));
++        Thread.ofPlatform().daemon().start(firstQuery);
++        final FutureTask<Integer> neighborQuery = new FutureTask<>(() -> manager.sectionsToVillage(neighbor));
++        try {
++            assertTrue(propagationStarted.await(5, TimeUnit.SECONDS));
++            final Thread neighborThread = Thread.ofPlatform().daemon().start(neighborQuery);
++            final var threads = ManagementFactory.getThreadMXBean();
++            final int trackerIdentity = System.identityHashCode(tracker);
++            final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
++            boolean waitingForTracker = false;
++            while (!neighborQuery.isDone() && System.nanoTime() < deadline) {
++                final var info = threads.getThreadInfo(neighborThread.threadId());
++                if (info != null && info.getThreadState() == Thread.State.BLOCKED && info.getLockInfo().getIdentityHashCode() == trackerIdentity) {
++                    waitingForTracker = true;
++                    break;
++                }
++                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
++            }
++            assertTrue(waitingForTracker, "Second query must wait for the in-flight propagation");
++        } finally {
++            resumePropagation.countDown();
++        }
++
++        assertEquals(0, firstQuery.get(5, TimeUnit.SECONDS));
++        assertEquals(1, neighborQuery.get(5, TimeUnit.SECONDS));
++    }
++}

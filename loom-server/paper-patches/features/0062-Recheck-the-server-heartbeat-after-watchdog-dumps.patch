@@ -1,0 +1,121 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 23:16:20 +0200
+Subject: [PATCH] Recheck the server heartbeat after watchdog dumps
+
+
+diff --git a/src/main/java/org/spigotmc/WatchdogThread.java b/src/main/java/org/spigotmc/WatchdogThread.java
+index ac1f10c0bfb6a7e35951c25462508f7dde631089..e3ee40c3e1211112a291bde19ef1bc8180c18bbc 100644
+--- a/src/main/java/org/spigotmc/WatchdogThread.java
++++ b/src/main/java/org/spigotmc/WatchdogThread.java
+@@ -25,8 +25,8 @@ public class WatchdogThread extends ca.spottedleaf.moonrise.common.util.TickThre
+         Long.getLong("loom.watchdog.normalShutdownGraceMillis", 600_000L)
+     );
+     private static WatchdogThread instance;
+-    private long timeoutTime;
+-    private boolean restart;
++    private volatile long timeoutTime;
++    private volatile boolean restart;
+     private final long earlyWarningEvery; // Paper - Timeout time for just printing a dump but not restarting
+     private final long earlyWarningDelay;
+     public static volatile boolean hasStarted;
+@@ -71,24 +71,28 @@ public class WatchdogThread extends ca.spottedleaf.moonrise.common.util.TickThre
+     public void run() {
+         while (true) {
+             Logger logger = Bukkit.getServer().getLogger();
+-            long currentTime = WatchdogThread.monotonicMillis();
+             MinecraftServer server = MinecraftServer.getServer();
+             if (server.hasFullyShutdown) {
+                 break;
+             }
+             final long shutdownDeadline = this.shutdownDeadlineMillis;
++            final long observedTick = this.lastTick;
++            final long currentTime = WatchdogThread.monotonicMillis();
++            final long elapsed = currentTime - observedTick;
++            final long timeout = this.timeoutTime;
++            final boolean running = server.isRunning();
+             if (shutdownDeadline != 0L && currentTime >= shutdownDeadline) {
+                 org.bukkit.craftbukkit.util.ServerShutdownThread.haltStalledServer(
+                     server,
+                     "Server shutdown did not complete within the watchdog grace period"
+                 );
+             }
+-            if (shutdownDeadline == 0L && this.lastTick != 0 && this.timeoutTime > 0 && WatchdogThread.hasStarted && (!server.isRunning() || (currentTime > this.lastTick + this.earlyWarningEvery && !DISABLE_WATCHDOG))) { // Paper - add property to disable
+-                boolean isLongTimeout = currentTime > this.lastTick + this.timeoutTime || (!server.isRunning() && !server.hasStopped() && currentTime > this.lastTick + 1000);
++            if (shutdownDeadline == 0L && observedTick != 0 && timeout > 0 && WatchdogThread.hasStarted && (!running || (elapsed > this.earlyWarningEvery && !DISABLE_WATCHDOG))) { // Paper - add property to disable
++                boolean isLongTimeout = elapsed > timeout || (!running && !server.hasStopped() && elapsed > 1000);
+                 // Don't spam early warning dumps
+                 if (!isLongTimeout && (this.earlyWarningEvery <= 0 ||
+                     !hasStarted || currentTime < this.lastEarlyWarning + this.earlyWarningEvery ||
+-                    currentTime < this.lastTick + this.earlyWarningDelay))
++                    elapsed < this.earlyWarningDelay))
+                     continue;
+                 if (!isLongTimeout && server.hasStopped())
+                     continue; // Don't spam early watchdog warnings during shutdown, we'll come back to this...
+@@ -123,7 +127,7 @@ public class WatchdogThread extends ca.spottedleaf.moonrise.common.util.TickThre
+                     // Paper end
+                 } else {
+                     logger.log(Level.SEVERE, "--- Delayed tick diagnostics - " + Bukkit.getServer().getVersion() + " ---");
+-                    logger.log(Level.SEVERE, "The server has not responded for " + (currentTime - lastTick) / 1000 + " seconds! Creating thread dump");
++                    logger.log(Level.SEVERE, "The server has not responded for " + elapsed / 1000 + " seconds! Creating thread dump");
+                 }
+                 // Paper end - Different message for short timeout
+                 logger.log(Level.SEVERE, "------------------------------");
+@@ -146,14 +150,19 @@ public class WatchdogThread extends ca.spottedleaf.moonrise.common.util.TickThre
+                 logger.log(Level.SEVERE, "------------------------------");
+ 
+                 if (isLongTimeout) {
++                    if (!isCurrentTimeout(observedTick, this.lastTick, this.shutdownDeadlineMillis)) {
++                        logger.log(Level.INFO, "The server advanced or began shutting down during the watchdog dump.");
++                        continue;
++                    }
+                     if (!server.hasStopped()) {
+                         server.forceTicks = true;
+-                        if (this.restart) {
++                        final boolean restarting = this.restart;
++                        if (restarting) {
+                             RestartCommand.addShutdownHook(SpigotConfig.restartScript);
+                         }
+                         // try one last chance to safe shutdown on main in case it 'comes back'
+                         server.abnormalExit = true;
+-                        if (!org.bukkit.craftbukkit.util.ServerShutdownThread.requestShutdown(server, this.restart)) {
++                        if (!org.bukkit.craftbukkit.util.ServerShutdownThread.requestShutdown(server, restarting)) {
+                             org.bukkit.craftbukkit.util.ServerShutdownThread.haltStalledServer(
+                                 server,
+                                 "Watchdog could not reach the server lifecycle owner"
+@@ -187,7 +196,14 @@ public class WatchdogThread extends ca.spottedleaf.moonrise.common.util.TickThre
+         }
+     }
+ 
++    static boolean isCurrentTimeout(final long observedTick, final long latestTick, final long shutdownDeadline) {
++        return observedTick == latestTick && shutdownDeadline == 0L;
++    }
++
+     private static void dumpThread(ThreadInfo thread, Logger logger) {
++        if (thread == null) {
++            return;
++        }
+         logger.log(Level.SEVERE, "------------------------------");
+ 
+         logger.log(Level.SEVERE, "Current Thread: " + thread.getThreadName());
+diff --git a/src/test/java/org/spigotmc/WatchdogHeartbeatTest.java b/src/test/java/org/spigotmc/WatchdogHeartbeatTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..33fa6f216925be26c8b708a686cae3a5b230c89d
+--- /dev/null
++++ b/src/test/java/org/spigotmc/WatchdogHeartbeatTest.java
+@@ -0,0 +1,15 @@
++package org.spigotmc;
++
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++class WatchdogHeartbeatTest {
++    @Test
++    void aFullDumpCannotShutDownARecoveredServer() {
++        assertTrue(WatchdogThread.isCurrentTimeout(1000L, 1000L, 0L));
++        assertFalse(WatchdogThread.isCurrentTimeout(1000L, 1100L, 0L));
++        assertFalse(WatchdogThread.isCurrentTimeout(1000L, 1000L, 1200L));
++    }
++}

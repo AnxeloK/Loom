@@ -1,0 +1,80 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 23:16:21 +0200
+Subject: [PATCH] Resolve console command sources on the server owner
+
+
+diff --git a/src/main/java/com/destroystokyo/paper/console/PaperConsole.java b/src/main/java/com/destroystokyo/paper/console/PaperConsole.java
+index 43006c22f26b9b3ff83d6d9511a8f29921b7f46d..2478ff682042e036152df56b34216fef6f912e91 100644
+--- a/src/main/java/com/destroystokyo/paper/console/PaperConsole.java
++++ b/src/main/java/com/destroystokyo/paper/console/PaperConsole.java
+@@ -43,7 +43,7 @@ public final class PaperConsole extends SimpleTerminalConsole {
+ 
+     @Override
+     protected void runCommand(String command) {
+-        this.server.handleConsoleInput(command, this.server.createCommandSourceStack());
++        this.server.handleConsoleInput(command);
+     }
+ 
+     @Override
+diff --git a/src/test/java/net/minecraft/server/dedicated/ConsoleInputStartupTest.java b/src/test/java/net/minecraft/server/dedicated/ConsoleInputStartupTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..ea91c5cbb68d54ebfb5ef6dd78720159691c5d4f
+--- /dev/null
++++ b/src/test/java/net/minecraft/server/dedicated/ConsoleInputStartupTest.java
+@@ -0,0 +1,55 @@
++package net.minecraft.server.dedicated;
++
++import java.util.concurrent.ConcurrentLinkedQueue;
++import net.minecraft.commands.CommandSourceStack;
++import net.minecraft.commands.Commands;
++import net.minecraft.server.ConsoleInput;
++import net.minecraft.server.level.ServerLevel;
++import org.bukkit.command.ConsoleCommandSender;
++import org.bukkit.craftbukkit.CraftServer;
++import org.bukkit.plugin.PluginManager;
++import org.bukkit.support.environment.Normal;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++import static org.mockito.Mockito.doCallRealMethod;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.never;
++import static org.mockito.Mockito.verify;
++import static org.mockito.Mockito.when;
++
++@Normal
++class ConsoleInputStartupTest {
++    @Test
++    void commandEnteredBeforeWorldStartupRunsAfterWorldPublication() throws Exception {
++        final DedicatedServer server = mock(DedicatedServer.class);
++        final var queue = new ConcurrentLinkedQueue<ConsoleInput>();
++        final var queueField = DedicatedServer.class.getDeclaredField("serverCommandQueue");
++        queueField.setAccessible(true);
++        queueField.set(server, queue);
++        server.server = mock(CraftServer.class);
++        server.console = mock(ConsoleCommandSender.class);
++        final PluginManager plugins = mock(PluginManager.class);
++        when(server.server.getPluginManager()).thenReturn(plugins);
++        final CommandSourceStack waiting = mock(CommandSourceStack.class);
++        final CommandSourceStack ready = mock(CommandSourceStack.class);
++        final ServerLevel world = mock(ServerLevel.class);
++        final Commands commands = mock(Commands.class);
++        when(ready.getLevel()).thenReturn(world);
++        when(server.createCommandSourceStack()).thenReturn(waiting, ready);
++        when(server.getCommands()).thenReturn(commands);
++        doCallRealMethod().when(server).handleConsoleInput("stop");
++        doCallRealMethod().when(server).handleConsoleInput("stop", null);
++        doCallRealMethod().when(server).handleConsoleInputs();
++
++        server.handleConsoleInput("stop");
++        verify(server, never()).createCommandSourceStack();
++        server.handleConsoleInputs();
++        assertEquals(1, queue.size());
++
++        server.handleConsoleInputs();
++        assertTrue(queue.isEmpty());
++        verify(commands).performPrefixedCommand(ready, "stop");
++    }
++}

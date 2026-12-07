@@ -27,20 +27,121 @@ index cc93959c7d4bf3d94893e9b33a3267df90ec8865..a9b5ce0fac5df7f72c1044543952930b
  
          private boolean matches(final LevelChunk[] chunks, final int size) {
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index 83db93a69fd26e2116b33d5a4a088df1e4101a8f..065911e58701cad21f023ccbe6a0bc0f377dd29f 100644
+index 83db93a69fd26e2116b33d5a4a088df1e4101a8f..2a717c175421f84af92325211a37ca9aaae0d927 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
-@@ -1556,7 +1556,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1511,21 +1511,37 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+         this.guardEntityTick(this.tickNonPassengerConsumer, entity);
+     }
+ 
++    private static final int ENTITY_TICK_HALO_CHUNKS = 1;
++
+     // Entities may require an immediate ordered callback result or mutate beyond a bounded region. Multipart
+     // dragon entities also move/remove across region boundaries. Tick either case on the world-owning thread,
+     // which holds the full-level lease and runs outside the staging window.
+-    private static boolean mustTickOnRegionOwner(final Entity entity) {
++    private static boolean mustTickOnRegionOwner(
++        final Entity entity, final int minChunkX, final int minChunkZ, final int maxChunkX, final int maxChunkZ
++    ) {
+         if (entity.requiresFullLevelTickOwnership()
+             || entity instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon
+             || entity instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragonPart) {
+             return true;
+         }
+ 
+-        // Passenger entries are skipped by tickOneEntity and tick recursively with their root vehicle. Route
+-        // the whole tree to the owner if any descendant needs it, or that descendant would still tick staged.
++        // Swept motion and collisions can reach a different chunk from the entity's tick-list position.
++        // Fall back before ticking if a fast entity's projected motion exceeds the lease.
++        final Vec3 motion = entity.getDeltaMovement();
++        final AABB box = entity.getBoundingBox();
++        final double collisionMargin = entity instanceof net.minecraft.world.entity.projectile.Projectile ? 2.0 : 0.0;
++        if (Mth.floor(box.minX + Math.min(0.0, motion.x) - collisionMargin) >> 4 < minChunkX
++            || Mth.floor(box.minZ + Math.min(0.0, motion.z) - collisionMargin) >> 4 < minChunkZ
++            || Mth.floor(box.maxX + Math.max(0.0, motion.x) + collisionMargin) >> 4 > maxChunkX
++            || Mth.floor(box.maxZ + Math.max(0.0, motion.z) + collisionMargin) >> 4 > maxChunkZ) {
++            return true;
++        }
++
++        // Passenger entries are skipped by tickOneEntity and tick recursively with their root vehicle.
++        // Test the whole tree against the vehicle's lease, including its off-center passengers.
+         final java.util.List<Entity> passengers = entity.getPassengers();
+         for (int i = 0, len = passengers.size(); i < len; ++i) {
+-            if (mustTickOnRegionOwner(passengers.get(i))) {
++            if (mustTickOnRegionOwner(passengers.get(i), minChunkX, minChunkZ, maxChunkX, maxChunkZ)) {
+                 return true;
+             }
+         }
+@@ -1556,21 +1572,27 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
          final java.util.List<Entity> toTick = new java.util.ArrayList<>();
          this.entityTickList.forEach(toTick::add);
          final int count = toTick.size();
 -        final int shift = net.minecraft.server.threading.TickRegions.getRegionChunkShift();
 +        final int shift = net.minecraft.server.threading.TickRegions.getSimulationChunkShift();
++        final int regionChunks = 1 << shift;
          final it.unimi.dsi.fastutil.longs.Long2ObjectMap<java.util.List<Entity>> byRegion =
              new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
          java.util.List<Entity> ownerTick = null;
-@@ -1620,10 +1620,10 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
-             tasks.add(new net.minecraft.server.threading.TickRegions.RegionBoundTask(dispatchX, dispatchZ, fMinX, fMinZ, fMaxX, fMaxZ, group));
+         for (int i = 0; i < count; ++i) {
+             final Entity e = toTick.get(i);
+-            if (mustTickOnRegionOwner(e)) {
++            final ChunkPos cp = e.chunkPosition();
++            final int regionX = cp.x() >> shift;
++            final int regionZ = cp.z() >> shift;
++            final int minX = regionX << shift;
++            final int minZ = regionZ << shift;
++            if (mustTickOnRegionOwner(e, minX - ENTITY_TICK_HALO_CHUNKS, minZ - ENTITY_TICK_HALO_CHUNKS,
++                minX + regionChunks - 1 + ENTITY_TICK_HALO_CHUNKS, minZ + regionChunks - 1 + ENTITY_TICK_HALO_CHUNKS)) {
+                 if (ownerTick == null) {
+                     ownerTick = new java.util.ArrayList<>();
+                 }
+                 ownerTick.add(e);
+                 continue;
+             }
+-            final ChunkPos cp = e.chunkPosition();
+-            final long key = (((long) (cp.x() >> shift)) << 32) | ((cp.z() >> shift) & 0xFFFFFFFFL);
++            final long key = ((long) regionX << 32) | (regionZ & 0xFFFFFFFFL);
+             byRegion.computeIfAbsent(key, k -> new java.util.ArrayList<>()).add(e);
+         }
+         if (byRegion.size() <= 1) {
+@@ -1590,23 +1612,17 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+             loomBucketDebug ? new java.util.concurrent.atomic.AtomicLongArray(byRegion.size()) : null;
+         final int[] loomBucketSizes = loomBucketDebug ? new int[byRegion.size()] : null;
+         int loomBucketIndex = 0;
+-        final int regionChunks = 1 << shift;
+         for (final it.unimi.dsi.fastutil.longs.Long2ObjectMap.Entry<java.util.List<Entity>> regionEntry :
+             byRegion.long2ObjectEntrySet()) {
+             final java.util.List<Entity> regionEntities = regionEntry.getValue();
+-            // Snap the bucket's lease bounds to the fixed region-grid cell this region key maps to, exactly like
+-            // parallel chunk ticking. Entities were bucketed by (chunk >> shift), so every entity here has its
+-            // home chunk inside this one cell; claiming the whole cell makes concurrently-dispatched entity
+-            // buckets disjoint by construction, instead of deriving (possibly overlapping) bounds from the
+-            // entities' aggregated chunk positions. Cross-cell reads are handled by staging + the non-adjacency
+-            // buffer. This changes only the claimed lease bounds, not which entities a bucket ticks.
++            // Hold the neighboring chunks through the tick. A villager can stand up across the cell edge
++            // before walking, and a rider can remain across the edge while its vehicle ticks.
++            // The phase planner keeps any overlapping enlarged leases out of the same phase.
+             final long key = regionEntry.getLongKey();
+             final int regionX = (int) (key >> 32);
+             final int regionZ = (int) key;
+-            final int fMinX = regionX << shift;
+-            final int fMinZ = regionZ << shift;
+-            final int fMaxX = fMinX + regionChunks - 1;
+-            final int fMaxZ = fMinZ + regionChunks - 1;
++            final int minX = regionX << shift;
++            final int minZ = regionZ << shift;
+             // Dispatch chunk: an actual occupied chunk inside the cell (used for bounds validation only).
+             final ChunkPos dispatchPos = regionEntities.get(0).chunkPosition();
+             final int dispatchX = dispatchPos.x();
+@@ -1617,13 +1633,16 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+             }
+             final EntityTickGroup group = new EntityTickGroup(regionEntities, loomBucketNanos, loomTaskIndex);
+             groups.add(group);
+-            tasks.add(new net.minecraft.server.threading.TickRegions.RegionBoundTask(dispatchX, dispatchZ, fMinX, fMinZ, fMaxX, fMaxZ, group));
++            tasks.add(new net.minecraft.server.threading.TickRegions.RegionBoundTask(
++                dispatchX, dispatchZ, minX - ENTITY_TICK_HALO_CHUNKS, minZ - ENTITY_TICK_HALO_CHUNKS,
++                minX + regionChunks - 1 + ENTITY_TICK_HALO_CHUNKS, minZ + regionChunks - 1 + ENTITY_TICK_HALO_CHUNKS, group
++            ));
          }
          final net.minecraft.server.threading.TickRegions.RegionTaskPlan taskPlan =
 -            net.minecraft.server.threading.TickRegions.prepareRegionBoundTasks(this, tasks, "entityTick");
@@ -251,6 +352,33 @@ index 626a681d15bceb9c69c7d72502e4252e023bb474..c1eb9705de41f1f9414dc90044f8b0c5
          }
  
          private void absorb(final RegionBoundBucket other) {
+diff --git a/net/minecraft/world/entity/ai/behavior/MeleeAttack.java b/net/minecraft/world/entity/ai/behavior/MeleeAttack.java
+index a0323d4b0de6cb886e5c7f7f2b3ec4cd6350ce87..60e43f1c4f698cf13a068f52975509da7d15efd1 100644
+--- a/net/minecraft/world/entity/ai/behavior/MeleeAttack.java
++++ b/net/minecraft/world/entity/ai/behavior/MeleeAttack.java
+@@ -30,8 +30,20 @@ public class MeleeAttack {
+                             && body.isWithinMeleeAttackRange(target)
+                             && i.<NearestVisibleLivingEntities>get(nearestEntities).contains(target)) {
+                             lookTarget.set(new EntityTracker(target, true));
+-                            body.swingForAttack(InteractionHand.MAIN_HAND);
+-                            body.doHurtTarget(level, target);
++                            if (net.minecraft.server.threading.RegionTickStaging.isStaging()
++                                && !ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(target)) {
++                                net.minecraft.server.threading.RegionTickStaging.stageMeleeAttack(() -> {
++                                    if (body.level() == level && target.level() == level && body.isAlive() && target.isAlive()
++                                        && body.getBrain().isMemoryValue(MemoryModuleType.ATTACK_TARGET, target)
++                                        && body.isWithinMeleeAttackRange(target)) {
++                                        body.swingForAttack(InteractionHand.MAIN_HAND);
++                                        body.doHurtTarget(level, target);
++                                    }
++                                });
++                            } else {
++                                body.swingForAttack(InteractionHand.MAIN_HAND);
++                                body.doHurtTarget(level, target);
++                            }
+                             attackCoolingDown.setWithExpiry(true, cooldownBetweenAttacks);
+                             return true;
+                         } else {
 diff --git a/net/minecraft/world/entity/ai/goal/MeleeAttackGoal.java b/net/minecraft/world/entity/ai/goal/MeleeAttackGoal.java
 index 4ac8b0f115e80b5dfe7ee315c1ec3aafdab9e79b..421f59eeb06741874c89dbd12471f012a616717e 100644
 --- a/net/minecraft/world/entity/ai/goal/MeleeAttackGoal.java
@@ -287,3 +415,53 @@ index 4ac8b0f115e80b5dfe7ee315c1ec3aafdab9e79b..421f59eeb06741874c89dbd12471f012
      protected void resetAttackCooldown() {
          this.ticksUntilNextAttack = this.adjustedTickDelay(20);
      }
+diff --git a/net/minecraft/world/entity/item/PrimedTnt.java b/net/minecraft/world/entity/item/PrimedTnt.java
+index 615a339dff62d72d8298188a5beef0fc6cb02a33..0648847cf29573d7bb0dcd8979fc8de8ea4f28be 100644
+--- a/net/minecraft/world/entity/item/PrimedTnt.java
++++ b/net/minecraft/world/entity/item/PrimedTnt.java
+@@ -103,6 +103,12 @@ public class PrimedTnt extends Entity implements TraceableEntity {
+         return 0.04;
+     }
+ 
++    @Override
++    public boolean requiresFullLevelTickOwnership() {
++        // The prime event can enlarge the blast, and damage decisions need every victim's owner.
++        return this.getFuse() <= 1;
++    }
++
+     @Override
+     public void tick() {
+         if (!this.level().spigotConfig.acquirePrimedTntTick()) { return; } // Spigot; Loom - exact parallel quota
+diff --git a/net/minecraft/world/entity/monster/Creeper.java b/net/minecraft/world/entity/monster/Creeper.java
+index 4a90294f8d8447bb2f2cef7572119274a1a2c62e..e8efd104997a0c6bdb23dadea1166d8bcb1f8700 100644
+--- a/net/minecraft/world/entity/monster/Creeper.java
++++ b/net/minecraft/world/entity/monster/Creeper.java
+@@ -123,6 +123,11 @@ public class Creeper extends Monster {
+         }
+     }
+ 
++    @Override
++    public boolean requiresFullLevelTickOwnership() {
++        return this.swell >= this.maxSwell - 1L;
++    }
++
+     @Override
+     public void tick() {
+         if (this.isAlive()) {
+diff --git a/net/minecraft/world/entity/vehicle/minecart/MinecartTNT.java b/net/minecraft/world/entity/vehicle/minecart/MinecartTNT.java
+index 1016e910940237b44dafaf0806af283827178463..c3c523ddb471847feceed89f5ab3143d4a5a9b21 100644
+--- a/net/minecraft/world/entity/vehicle/minecart/MinecartTNT.java
++++ b/net/minecraft/world/entity/vehicle/minecart/MinecartTNT.java
+@@ -47,6 +47,12 @@ public class MinecartTNT extends AbstractMinecart {
+         return Blocks.TNT.defaultBlockState();
+     }
+ 
++    @Override
++    public boolean requiresFullLevelTickOwnership() {
++        // A collision during movement can detonate the cart even with no lit fuse.
++        return true;
++    }
++
+     @Override
+     public void tick() {
+         super.tick();

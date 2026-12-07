@@ -1,0 +1,89 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 23:16:50 +0200
+Subject: [PATCH] Resolve console input after world publication
+
+
+diff --git a/net/minecraft/server/ConsoleInput.java b/net/minecraft/server/ConsoleInput.java
+index 202c1b30a496ad1af3482305daada29da25706a0..a013a53a291c5e64a1b054a9609710712f179452 100644
+--- a/net/minecraft/server/ConsoleInput.java
++++ b/net/minecraft/server/ConsoleInput.java
+@@ -1,12 +1,13 @@
+ package net.minecraft.server;
+ 
+ import net.minecraft.commands.CommandSourceStack;
++import org.jspecify.annotations.Nullable;
+ 
+ public class ConsoleInput {
+     public final String msg;
+-    public final CommandSourceStack source;
++    public final @Nullable CommandSourceStack source;
+ 
+-    public ConsoleInput(final String msg, final CommandSourceStack source) {
++    public ConsoleInput(final String msg, final @Nullable CommandSourceStack source) {
+         this.msg = msg;
+         this.source = source;
+     }
+diff --git a/net/minecraft/server/dedicated/DedicatedServer.java b/net/minecraft/server/dedicated/DedicatedServer.java
+index 09fbab51a7f81f10a9b8b8a4cf216e0645438361..26cfce676e6ae34df2814c0a9e31ba3b87966008 100644
+--- a/net/minecraft/server/dedicated/DedicatedServer.java
++++ b/net/minecraft/server/dedicated/DedicatedServer.java
+@@ -179,7 +179,7 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
+                 String line;
+                 try {
+                     while (!DedicatedServer.this.isStopped() && DedicatedServer.this.isRunning() && (line = reader.readLine()) != null) {
+-                        DedicatedServer.this.handleConsoleInput(line, DedicatedServer.this.createCommandSourceStack());
++                        DedicatedServer.this.handleConsoleInput(line);
+                     }
+                 } catch (IOException e) {
+                     DedicatedServer.LOGGER.error("Exception handling console input", e);
+@@ -533,7 +533,11 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
+ 
+     private static final java.util.concurrent.atomic.AtomicInteger ASYNC_DEBUG_CHUNKS_COUNT = new java.util.concurrent.atomic.AtomicInteger(); // Paper - rewrite chunk system
+ 
+-    public void handleConsoleInput(final String msg, final CommandSourceStack source) {
++    public void handleConsoleInput(final String msg) {
++        this.handleConsoleInput(msg, null);
++    }
++
++    public void handleConsoleInput(final String msg, final @Nullable CommandSourceStack source) {
+         // Paper start - rewrite chunk system
+         if (msg.equalsIgnoreCase("paper debug chunks --async")) {
+             LOGGER.info("Scheduling async debug chunks");
+@@ -564,15 +568,20 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
+     public void handleConsoleInputs() {
+         // Paper start - Perf: use proper queue
+         ConsoleInput input;
+-        while ((input = this.serverCommandQueue.poll()) != null) {
++        while ((input = this.serverCommandQueue.peek()) != null) {
+             // Paper end - Perf: use proper queue
++            // Terminal input can arrive before world publication. Resolve its source on the console owner.
++            final CommandSourceStack source = input.source == null ? this.createCommandSourceStack() : input.source;
++            if (source.getLevel() == null) {
++                return;
++            }
++            this.serverCommandQueue.remove();
+             // CraftBukkit start - ServerCommand for preprocessing
+             org.bukkit.event.server.ServerCommandEvent event = new org.bukkit.event.server.ServerCommandEvent(this.console, input.msg);
+             this.server.getPluginManager().callEvent(event);
+             if (event.isCancelled()) continue;
+-            input = new ConsoleInput(event.getCommand(), input.source);
+             // CraftBukkit end
+-            this.getCommands().performPrefixedCommand(input.source, input.msg);
++            this.getCommands().performPrefixedCommand(source, event.getCommand());
+         }
+     }
+ 
+diff --git a/net/minecraft/server/gui/MinecraftServerGui.java b/net/minecraft/server/gui/MinecraftServerGui.java
+index 72d66202ac4ca053fa804d401e5f6009aedf60ba..0d5f275f3837879c7fa620459219712ab7cd651f 100644
+--- a/net/minecraft/server/gui/MinecraftServerGui.java
++++ b/net/minecraft/server/gui/MinecraftServerGui.java
+@@ -122,7 +122,7 @@ public class MinecraftServerGui extends JComponent {
+         chatField.addActionListener(event -> {
+             String text = chatField.getText().trim();
+             if (!text.isEmpty()) {
+-                this.server.handleConsoleInput(text, this.server.createCommandSourceStack());
++                this.server.handleConsoleInput(text);
+             }
+ 
+             chatField.setText("");

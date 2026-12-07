@@ -1,0 +1,178 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 23:16:51 +0200
+Subject: [PATCH] Serialize world broadcast and village tracker state
+
+
+diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
+index a9b5ce0fac5df7f72c1044543952930b2c09bb61..793fbce55fb1f3a8ce5ed3928ebfc6acfa928093 100644
+--- a/net/minecraft/server/level/ServerChunkCache.java
++++ b/net/minecraft/server/level/ServerChunkCache.java
+@@ -23,13 +23,15 @@ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.SectionPos;
+ import net.minecraft.network.protocol.Packet;
+ import net.minecraft.network.protocol.game.ClientGamePacketListener;
++import net.minecraft.server.threading.TickRegions;
++import net.minecraft.server.threading.runtime.OwnershipRouter;
++import net.minecraft.server.threading.runtime.ThreadedRegionsBlockingBarrier;
+ import net.minecraft.util.FileUtil;
+ import net.minecraft.util.Util;
+ import net.minecraft.util.VisibleForDebug;
+ import net.minecraft.util.profiling.Profiler;
+ import net.minecraft.util.profiling.ProfilerFiller;
+ import net.minecraft.util.thread.BlockableEventLoop;
+-import net.minecraft.server.threading.runtime.ThreadedRegionsBlockingBarrier;
+ import net.minecraft.world.entity.Entity;
+ import net.minecraft.world.entity.MobCategory;
+ import net.minecraft.world.entity.ai.village.poi.PoiManager;
+@@ -73,7 +75,9 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+     private final @Nullable ChunkStatus[] lastChunkStatus = new ChunkStatus[4];
+     private final @Nullable ChunkAccess[] lastChunk = new ChunkAccess[4];
+     private final List<LevelChunk> spawningChunks = new ObjectArrayList<>();
+-    private final Set<ChunkHolder> chunkHoldersToBroadcast = new ReferenceOpenHashSet<>();
++    private final Object chunkBroadcastLock = new Object();
++    private Set<ChunkHolder> chunkHoldersToBroadcast = new ReferenceOpenHashSet<>();
++    private Set<ChunkHolder> broadcastingChunkHolders = new ReferenceOpenHashSet<>();
+     @VisibleForDebug
+     private NaturalSpawner.@Nullable SpawnState lastSpawnState;
+     // Paper start
+@@ -102,7 +106,9 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+ 
+     @Override
+     public void moonrise$chunkHolderUnload(final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder chunkHolder) {
+-        this.chunkHoldersToBroadcast.remove(chunkHolder.vanillaChunkHolder);
++        synchronized (this.chunkBroadcastLock) {
++            this.chunkHoldersToBroadcast.remove(chunkHolder.vanillaChunkHolder);
++        }
+     }
+ 
+     private ChunkAccess syncLoad(final int chunkX, final int chunkZ, final ChunkStatus toStatus) {
+@@ -711,14 +717,30 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+         final long loomSectionStart = loomDiagnostics == null ? 0L : System.nanoTime();
+         profiler.push("broadcast");
+ 
+-        for (ChunkHolder chunkHolder : this.chunkHoldersToBroadcast) {
+-            LevelChunk chunk = chunkHolder.getChunkToSend(); // Paper - rewrite chunk system
+-            if (chunk != null) {
+-                chunkHolder.broadcastChanges(chunk);
++        // The world owner drains a stable batch while regional producers enqueue the next batch.
++        // Packet delivery must stay outside the lock because it can call other server code.
++        final Set<ChunkHolder> batch;
++        synchronized (this.chunkBroadcastLock) {
++            batch = this.chunkHoldersToBroadcast;
++            this.chunkHoldersToBroadcast = this.broadcastingChunkHolders;
++            this.broadcastingChunkHolders = batch;
++        }
++        try {
++            for (ChunkHolder chunkHolder : batch) {
++                LevelChunk chunk = chunkHolder.getChunkToSend(); // Paper - rewrite chunk system
++                if (chunk != null) {
++                    chunkHolder.broadcastChanges(chunk);
++                }
+             }
++        } catch (RuntimeException | Error failure) {
++            synchronized (this.chunkBroadcastLock) {
++                this.chunkHoldersToBroadcast.addAll(batch);
++            }
++            throw failure;
++        } finally {
++            batch.clear();
+         }
+ 
+-        this.chunkHoldersToBroadcast.clear();
+         profiler.pop();
+         if (loomDiagnostics != null) {
+             loomDiagnostics.record(LoomTickSectionDiagnostics.CHUNK_BROADCAST, System.nanoTime() - loomSectionStart);
+@@ -887,9 +909,20 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+     public void blockChanged(final BlockPos pos) {
+         int xc = SectionPos.blockToSectionCoord(pos.getX());
+         int zc = SectionPos.blockToSectionCoord(pos.getZ());
+-        ChunkHolder chunk = this.getVisibleChunkIfPresent(ChunkPos.pack(xc, zc));
++        long chunkKey = ChunkPos.pack(xc, zc);
++        if (TickRegions.isCurrentThreadOwnerQuiet(this.level, xc, zc)) {
++            this.blockChanged(pos, chunkKey);
++        } else if (!this.level.isUnloading()) {
++            // Anti-xray can invalidate blocks across the caller's region boundary.
++            final BlockPos immutable = pos.immutable();
++            OwnershipRouter.dispatchToLevel(this.level, xc, zc, "chunk-broadcast-block-change", () -> this.blockChanged(immutable, chunkKey));
++        }
++    }
++
++    private void blockChanged(final BlockPos pos, final long chunkKey) {
++        ChunkHolder chunk = this.getVisibleChunkIfPresent(chunkKey);
+         if (chunk != null && chunk.blockChanged(pos)) {
+-            this.chunkHoldersToBroadcast.add(chunk);
++            this.markChunkForBroadcast(chunk);
+         }
+     }
+ 
+@@ -898,7 +931,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+         this.mainThreadProcessor.execute(() -> {
+             ChunkHolder chunk = this.getVisibleChunkIfPresent(pos.chunk().pack());
+             if (chunk != null && chunk.sectionLightChanged(layer, pos.y())) {
+-                this.chunkHoldersToBroadcast.add(chunk);
++                this.markChunkForBroadcast(chunk);
+             }
+         });
+     }
+@@ -1024,6 +1057,12 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+ 
+     public void onChunkReadyToSend(final ChunkHolder chunk) {
+         if (chunk.hasChangesToBroadcast()) {
++            this.markChunkForBroadcast(chunk);
++        }
++    }
++
++    private void markChunkForBroadcast(final ChunkHolder chunk) {
++        synchronized (this.chunkBroadcastLock) {
+             this.chunkHoldersToBroadcast.add(chunk);
+         }
+     }
+diff --git a/net/minecraft/world/entity/ai/village/poi/PoiManager.java b/net/minecraft/world/entity/ai/village/poi/PoiManager.java
+index 49adade0ff76c830990dc555ce83f5eacda6eb81..b2c24c1cffea5cef3988df4f8d5f19cd0aebfea5 100644
+--- a/net/minecraft/world/entity/ai/village/poi/PoiManager.java
++++ b/net/minecraft/world/entity/ai/village/poi/PoiManager.java
+@@ -60,10 +60,13 @@ public class PoiManager extends SectionStorage<PoiSection, PoiSection.Packed> im
+     }
+ 
+     private void updateDistanceTracking(long section) {
+-        if (this.isVillageCenter(section)) {
+-            this.villageDistanceTracker.setSource(section, POI_DATA_SOURCE);
+-        } else {
+-            this.villageDistanceTracker.removeSource(section);
++        final boolean villageCenter = this.isVillageCenter(section);
++        synchronized (this.villageDistanceTracker) {
++            if (villageCenter) {
++                this.villageDistanceTracker.setSource(section, POI_DATA_SOURCE);
++            } else {
++                this.villageDistanceTracker.removeSource(section);
++            }
+         }
+     }
+ 
+@@ -438,8 +441,12 @@ public class PoiManager extends SectionStorage<PoiSection, PoiSection.Packed> im
+ 
+     public int sectionsToVillage(final SectionPos sectionPos) {
+         // Paper start - rewrite chunk system
+-        this.villageDistanceTracker.propagateUpdates();
+-        return convertBetweenLevels(this.villageDistanceTracker.getLevel(ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkSectionKey(sectionPos)));
++        // A village-distance query drains the same world-wide queues as the POI tick.
++        // Hold the tracker through the read so another region cannot change its maps between the two operations.
++        synchronized (this.villageDistanceTracker) {
++            this.villageDistanceTracker.propagateUpdates();
++            return convertBetweenLevels(this.villageDistanceTracker.getLevel(ca.spottedleaf.moonrise.common.util.CoordinateUtils.getChunkSectionKey(sectionPos)));
++        }
+         // Paper end - rewrite chunk system
+     }
+ 
+@@ -451,7 +458,9 @@ public class PoiManager extends SectionStorage<PoiSection, PoiSection.Packed> im
+ 
+     @Override
+     public void tick(final BooleanSupplier haveTime) {
+-        this.villageDistanceTracker.propagateUpdates(); // Paper - rewrite chunk system
++        synchronized (this.villageDistanceTracker) {
++            this.villageDistanceTracker.propagateUpdates(); // Paper - rewrite chunk system
++        }
+     }
+ 
+     @Override

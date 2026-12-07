@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Mon, 7 Dec 2026 23:16:50 +0200
+Subject: [PATCH] Publish world and chunk visibility for UUID lookups
+
+
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+index 2a693b91947da0accac13615b0ce2891b728eb38..e67c12ac5796c2eb3be9c1ba3ca7e8d0a0b42766 100644
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -253,7 +253,8 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+     private String localIp;
+     private int port = -1;
+     private final LayeredRegistryAccess<RegistryLayer> registries;
+-    private Map<ResourceKey<Level>, ServerLevel> levels = Maps.newLinkedHashMap();
++    // Worlds are replaced as an immutable snapshot. UUID lookups can read it from another owner.
++    private volatile Map<ResourceKey<Level>, ServerLevel> levels = Maps.newLinkedHashMap();
+     private PlayerList playerList;
+     private volatile boolean running = true;
+     private volatile boolean isRestarting = false; // Paper - flag to signify we're attempting to restart
+diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
+index cc8ae5b615e16195ea5444ccf8afcd44581d7d4f..cc36a48046a44bb72468dc0bcdb91418f4d5e8eb 100644
+--- a/net/minecraft/world/entity/Entity.java
++++ b/net/minecraft/world/entity/Entity.java
+@@ -490,7 +490,7 @@ public abstract class Entity
+     // Paper end
+     // Paper start - rewrite chunk system
+     private final boolean isHardColliding = this.moonrise$isHardCollidingUncached();
+-    private net.minecraft.server.level.FullChunkStatus chunkStatus;
++    private volatile net.minecraft.server.level.FullChunkStatus chunkStatus; // Loom - publish visibility for UUID lookups
+     private ca.spottedleaf.moonrise.patches.chunk_system.level.chunk.ChunkData chunkData;
+     private int sectionX = Integer.MIN_VALUE;
+     private int sectionY = Integer.MIN_VALUE;
