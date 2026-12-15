@@ -11,7 +11,7 @@
  
  plugins {
      `java-library`
-@@ -20,8 +_,21 @@
+@@ -21,15 +_,31 @@
  
  paperweight {
      minecraftVersion = providers.gradleProperty("mcVersion")
@@ -29,11 +29,22 @@
 +
 +    activeFork = fork
 +
+     //updatingMinecraft {
+     //    oldPaperCommit = "26e0e6344fe7625e70cdf32b89e7aea11d6fb3b2"
+     //}
+ }
+ 
+ paperCheckstyle {
+-    directoriesToSkipFile = layout.projectDirectory.file(".checkstyle/ignored_directories.txt")
++    directoriesToSkipFile = layout.projectDirectory.file("../paper-server/.checkstyle/ignored_directories.txt")
++}
 +
-     updatingMinecraft {
-         //oldPaperCommit = "e5fe71723e2ffde7cc9fafc085ac3bb73e63175e"
-     }
-@@ -40,6 +_,217 @@
++tasks.named<io.papermc.paperweight.checkstyle.tasks.MergeCheckstyleConfigs>("mergeCheckstyleConfigs") {
++    overrideConfigFile = layout.projectDirectory.file("../paper-server/.checkstyle/checkstyle.xml")
+ }
+ 
+ tasks.generateDevelopmentBundle {
+@@ -45,6 +_,217 @@
  }
  val services = objects.newInstance<Services>()
  
@@ -251,37 +262,20 @@
  if (project.providers.gradleProperty("publishDevBundle").isPresent) {
      val devBundleComponent = publishing.softwareComponentFactory.adhoc("devBundle")
      components.add(devBundleComponent)
-@@ -86,7 +_,19 @@
-     }
- }
- 
--val log4jPlugins = sourceSets.create("log4jPlugins")
-+sourceSets {
-+    main {
-+        java { srcDir("../paper-server/src/main/java"); srcDir("../paper-server/src/generated/java") }
-+        resources { srcDir("../paper-server/src/main/resources") }
-+    }
-+    test {
-+        java { srcDir("../paper-server/src/test/java") }
-+        resources { srcDir("../paper-server/src/test/resources") }
-+    }
-+}
-+val log4jPlugins = sourceSets.create("log4jPlugins") {
-+    java { srcDir("../paper-server/src/log4jPlugins/java") }
-+}
- configurations.named(log4jPlugins.compileClasspathConfigurationName) {
-     extendsFrom(configurations.compileClasspath.get())
- }
-@@ -111,7 +_,7 @@
+@@ -109,7 +_,8 @@
  }
  
  dependencies {
 -    implementation(project(":paper-api"))
 +    implementation(project(":loom-api"))
-     implementation(platform("ca.spottedleaf.leafpile:bom:1.2.4"))
++    checkstyle(project(":paper-checkstyle"))
+     implementation(platform("ca.spottedleaf.leafpile:bom:1.3.3"))
      implementation("ca.spottedleaf.leafpile:common")
      implementation("ca.spottedleaf.leafpile:concurrentutil")
-@@ -171,14 +_,20 @@
+@@ -161,17 +_,23 @@
+         val gitHash = git.exec(providers, "rev-parse", "--short=7", "HEAD").get().trim()
+         val implementationVersion = "$mcVersion-${build ?: "DEV"}-$gitHash"
+         val date = git.exec(providers, "show", "-s", "--format=%ci", gitHash).get().trim()
 -        val gitBranch = git.exec(providers, "rev-parse", "--abbrev-ref", "HEAD").get().trim()
 +        val gitBranch = git.exec(providers, "rev-parse", "--abbrev-ref", "HEAD").get().trim().let {
 +            if (it == "HEAD") "ver/${mcVersion.split('.').take(2).joinToString(".")}.x" else it
@@ -308,7 +302,7 @@
              "Build-Number" to (build ?: ""),
              "Build-Time" to buildTime.toString(),
              "Git-Branch" to gitBranch,
-@@ -206,16 +_,40 @@
+@@ -190,16 +_,44 @@
  
  // Bump compile tasks to 1GB memory to avoid OOMs
  tasks.withType<JavaCompile>().configureEach {
@@ -331,7 +325,7 @@
      jarToScan.set(tasks.jar.flatMap { it.archiveFile })
      classpath.from(configurations.compileClasspath)
  }
-+val checkPaperCompatibilityAbi by tasks.registering(PaperAbiCheck::class) {
++val checkPaperCompatibilityAbi = tasks.register<PaperAbiCheck>("checkPaperCompatibilityAbi") {
 +    group = LifecycleBasePlugin.VERIFICATION_GROUP
 +    description = "Checks the public and protected API, CraftBukkit, and NMS ABI against pinned Paper"
 +
@@ -353,8 +347,36 @@
 +    dependsOn(scanJarForBadCalls, checkPaperCompatibilityAbi)
  }
  
- // Use TCA for console improvements
-@@ -326,7 +_,7 @@
+ tasks.test {
+@@ -226,7 +_,7 @@
+     )
+ }
+ 
+-val generatedDir: java.nio.file.Path = layout.projectDirectory.dir("src/generated/java").asFile.toPath()
++val generatedDir: java.nio.file.Path = rootProject.layout.projectDirectory.dir("paper-server/src/generated/java").asFile.toPath()
+ idea {
+     module {
+         generatedSourceDirs.add(generatedDir.toFile())
+@@ -236,6 +_,18 @@
+     main {
+         java {
+             srcDir(generatedDir)
++            srcDir("../paper-server/src/main/java")
++        }
++        resources {
++            srcDir("../paper-server/src/main/resources")
++        }
++    }
++    test {
++        java {
++            srcDir("../paper-server/src/test/java")
++        }
++        resources {
++            srcDir("../paper-server/src/test/resources")
+         }
+     }
+ }
+@@ -309,7 +_,7 @@
  }
  
  fill {

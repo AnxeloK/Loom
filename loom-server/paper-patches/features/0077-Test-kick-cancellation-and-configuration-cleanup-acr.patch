@@ -1,0 +1,165 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 23:54:44 +0200
+Subject: [PATCH] Test kick cancellation and configuration cleanup across owner
+ handoffs
+
+
+diff --git a/src/test/java/net/minecraft/server/network/ListenerDisconnectTest.java b/src/test/java/net/minecraft/server/network/ListenerDisconnectTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..e3bad43e8e84bc3d1dfd383f41b720ea5389749b
+--- /dev/null
++++ b/src/test/java/net/minecraft/server/network/ListenerDisconnectTest.java
+@@ -0,0 +1,152 @@
++package net.minecraft.server.network;
++
++import com.mojang.authlib.GameProfile;
++import io.netty.channel.ChannelFutureListener;
++import io.netty.channel.embedded.EmbeddedChannel;
++import io.papermc.paper.connection.DisconnectionReason;
++import java.util.ArrayDeque;
++import java.util.Queue;
++import java.util.UUID;
++import net.minecraft.network.Connection;
++import net.minecraft.network.DisconnectionDetails;
++import net.minecraft.network.PacketListener;
++import net.minecraft.network.chat.Component;
++import net.minecraft.network.protocol.common.ClientboundDisconnectPacket;
++import net.minecraft.server.dedicated.DedicatedServer;
++import net.minecraft.server.level.ServerPlayer;
++import net.minecraft.server.players.NameAndId;
++import net.minecraft.server.threading.runtime.OwnerDomainExecutor;
++import org.bukkit.craftbukkit.CraftServer;
++import org.bukkit.craftbukkit.entity.CraftPlayer;
++import org.bukkit.event.player.PlayerKickEvent;
++import org.bukkit.plugin.PluginManager;
++import org.bukkit.support.environment.VanillaFeature;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.ValueSource;
++
++import static org.junit.jupiter.api.Assertions.*;
++import static org.mockito.Mockito.*;
++
++@VanillaFeature
++class ListenerDisconnectTest {
++    private final DedicatedServer server = mock(DedicatedServer.class);
++    private final PluginManager plugins = mock(PluginManager.class);
++    private final Connection connection = mock(Connection.class);
++    private final EmbeddedChannel channel = new EmbeddedChannel();
++    private final Queue<Runnable> globalTasks = new ArrayDeque<>();
++    private final GameProfile profile = new GameProfile(UUID.randomUUID(), "Example");
++    private final DisconnectionDetails details = DisconnectionReason.game(PlayerKickEvent.Cause.PLUGIN).toDetails(Component.literal("Test"));
++
++    @BeforeEach
++    void openConnection() {
++        this.server.server = mock(CraftServer.class);
++        when(this.server.server.getServer()).thenReturn(this.server);
++        when(this.server.server.getPluginManager()).thenReturn(this.plugins);
++        when(this.server.isRunning()).thenReturn(true);
++        when(this.server.enqueueGlobalOwnerTask(any())).thenAnswer(call -> this.globalTasks.add(call.getArgument(0)));
++        this.connection.channel = this.channel;
++        when(this.connection.isConnected()).thenCallRealMethod();
++        doCallRealMethod().when(this.connection).setReadOnly();
++        doCallRealMethod().when(this.connection).enableAutoRead();
++    }
++
++    @AfterEach
++    void closeChannel() {
++        this.channel.finishAndReleaseAll();
++    }
++
++    private ServerGamePacketListenerImpl game(final boolean cancel) {
++        final ServerPlayer player = mock(ServerPlayer.class);
++        final CraftPlayer bukkit = mock(CraftPlayer.class);
++        when(player.getBukkitEntity()).thenReturn(bukkit);
++        when(player.getUUID()).thenReturn(this.profile.id());
++        when(player.getScoreboardName()).thenReturn(this.profile.name());
++        when(player.getTextFilter()).thenReturn(TextFilter.DUMMY);
++        when(bukkit.displayName()).thenReturn(net.kyori.adventure.text.Component.text(this.profile.name()));
++        doAnswer(call -> {
++            assertTrue(OwnerDomainExecutor.isGlobalOwner(this.server));
++            assertFalse(this.channel.config().isAutoRead());
++            call.<PlayerKickEvent>getArgument(0).setCancelled(cancel);
++            return null;
++        }).when(this.plugins).callEvent(isA(PlayerKickEvent.class));
++
++        final ServerGamePacketListenerImpl listener = new ServerGamePacketListenerImpl(
++            this.server, this.connection, player, CommonListenerCookie.createInitial(this.profile, false)
++        ) {
++            @Override
++            public void onDisconnect(final DisconnectionDetails details) {
++                this.processedDisconnect = true; // Player removal is outside this transport test.
++            }
++        };
++        when(this.connection.getPacketListener()).thenReturn(listener);
++        return listener;
++    }
++
++    @ParameterizedTest
++    @ValueSource(booleans = {false, true})
++    void cancelledKickResumesReadsOnlyAfterTheGlobalDecision(final boolean async) {
++        final ServerGamePacketListenerImpl listener = this.game(true);
++        if (async) listener.disconnectAsync(this.details);
++        else listener.disconnect(this.details);
++
++        assertFalse(this.channel.config().isAutoRead());
++        verifyNoInteractions(this.plugins);
++        this.globalTasks.remove().run();
++        verify(this.plugins).callEvent(isA(PlayerKickEvent.class));
++        assertTrue(this.channel.config().isAutoRead());
++        assertFalse(listener.processedDisconnect);
++        verify(this.connection, never()).send(isA(ClientboundDisconnectPacket.class), any(ChannelFutureListener.class));
++    }
++
++    @Test
++    void cancellationDoesNotUndoAPreexistingPause() {
++        this.channel.config().setAutoRead(false);
++        this.game(true).disconnect(this.details);
++        this.globalTasks.remove().run();
++        verify(this.plugins).callEvent(isA(PlayerKickEvent.class));
++        assertFalse(this.channel.config().isAutoRead());
++    }
++
++    @Test
++    void acceptedKickKeepsReadsDisabledUntilTheDisconnectWriteFinishes() {
++        this.game(false).disconnectAsync(this.details);
++        this.globalTasks.remove().run();
++        verify(this.connection).send(isA(ClientboundDisconnectPacket.class), any(ChannelFutureListener.class));
++        verify(this.connection, never()).enableAutoRead();
++        assertFalse(this.channel.config().isAutoRead());
++    }
++
++    @Test
++    void delayedKickDoesNotDispatchAgainstAReplacementListener() {
++        this.game(true).disconnect(this.details);
++        final PacketListener replacement = mock(PacketListener.class);
++        when(this.connection.getPacketListener()).thenReturn(replacement);
++        this.globalTasks.remove().run();
++        verifyNoInteractions(this.plugins);
++        verify(this.connection, never()).enableAutoRead();
++    }
++
++    @Test
++    void configurationCleanupRunsOnceEvenWithAnOutstandingDisconnectWrite() {
++        final ServerConfigurationPacketListenerImpl listener = new ServerConfigurationPacketListenerImpl(
++            this.server, this.connection, CommonListenerCookie.createInitial(this.profile, false)
++        );
++        when(this.connection.getPacketListener()).thenReturn(listener);
++        when(this.server.isSingleplayerOwner(any(NameAndId.class))).thenReturn(true);
++        final ConfigurationTask task = mock(ConfigurationTask.class);
++        listener.currentTask = task;
++
++        try (var ignored = OwnerDomainExecutor.enterGlobal(this.server, "configuration-close-test")) {
++            listener.disconnect(this.details);
++            assertTrue(this.connection.isConnected());
++            assertFalse(listener.isAcceptingMessages());
++            listener.tick();
++            verify(task, never()).tick();
++            listener.onDisconnect(this.details); // Transport completion.
++            verify(this.server).halt(false);
++        }
++    }
++}

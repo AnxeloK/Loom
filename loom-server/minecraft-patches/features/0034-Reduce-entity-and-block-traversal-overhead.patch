@@ -6,10 +6,10 @@ Subject: [PATCH] Reduce entity and block traversal overhead
 Reuse traversal state and remove transient predicates from entity and block hot paths without changing collision or push behavior.
 
 diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
-index 435b625e67ffa02947b8f094820ccc9028f32ca2..c878ecd9a52653e87643f6180988da5a93e85ffe 100644
+index 1873cff49428ca8eb267f4ff4377a6484fd5d5d8..2a59c1d3c57578023c6569c44211cb5a7706f121 100644
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
-@@ -1966,8 +1966,7 @@ public abstract class Entity
+@@ -1949,8 +1949,7 @@ public abstract class Entity
          boolean movedFar = from.distanceToSqr(to) > Mth.square(0.9999900000002526);
          boolean debugEntityBlockIntersections = this.level instanceof ServerLevel serverLevel
              && serverLevel.getServer().debugSubscribers().hasAnySubscriberFor(DebugSubscriptions.ENTITY_BLOCK_INTERSECTIONS);
@@ -19,7 +19,7 @@ index 435b625e67ffa02947b8f094820ccc9028f32ca2..c878ecd9a52653e87643f6180988da5a
              from,
              to,
              deflatedBoundingBoxAtTarget,
-@@ -1980,7 +1979,6 @@ public abstract class Entity
+@@ -1963,7 +1962,6 @@ public abstract class Entity
                      return false;
                  }
  
@@ -27,7 +27,7 @@ index 435b625e67ffa02947b8f094820ccc9028f32ca2..c878ecd9a52653e87643f6180988da5a
                  BlockState state = this.level().getBlockState(blockIntersection);
                  if (state.isAir()) {
                      if (debugEntityBlockIntersections) {
-@@ -2026,7 +2024,6 @@ public abstract class Entity
+@@ -2012,7 +2010,6 @@ public abstract class Entity
                  }
              }
          );
@@ -36,7 +36,7 @@ index 435b625e67ffa02947b8f094820ccc9028f32ca2..c878ecd9a52653e87643f6180988da5a
  
      private void debugBlockIntersection(final ServerLevel level, final BlockPos pos, final boolean insideBlock, final boolean insideFluid) {
 diff --git a/net/minecraft/world/entity/EntitySelector.java b/net/minecraft/world/entity/EntitySelector.java
-index a3c13e421768f5e1a703b5b1167fa1c912b6f126..f46bf91053417527e63dbd6fc63b304aac89c5e4 100644
+index 3ad3a64369b6c4ed3f0243b447f829b8a3042fe5..6b1af0de9da49d2c7d229ca20c7e71b17a59743f 100644
 --- a/net/minecraft/world/entity/EntitySelector.java
 +++ b/net/minecraft/world/entity/EntitySelector.java
 @@ -45,32 +45,31 @@ public final class EntitySelector {
@@ -147,10 +147,10 @@ index c2f124383be06ae777c1ee7f0820c959c8359f87..90b30b14d578b162fbbb3af13f5615ce
          }
  
 diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
-index a5d41946ef12f31d8969b03f8f92d7b6785a4e50..0600f0d2fdd3344723e9f100c124c2ed5d80942a 100644
+index 2cdeb1c3824aeecb20eb6f0547180fce32efebec..4425c5c54d81bebcd129f93ee512822841cb1e03 100644
 --- a/net/minecraft/world/entity/LivingEntity.java
 +++ b/net/minecraft/world/entity/LivingEntity.java
-@@ -1328,6 +1328,9 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -1319,6 +1319,9 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
  
      private void refreshDirtyAttributes() {
          Set<AttributeInstance> attributesToUpdate = this.getAttributes().getAttributesToUpdate();
@@ -179,7 +179,7 @@ index 0439543fbb25ddb974550fe9dbdaa479e330937d..6f948996b82827222d8612b0c5df0caa
          profiler.push("goalUpdate");
  
 diff --git a/net/minecraft/world/level/BlockGetter.java b/net/minecraft/world/level/BlockGetter.java
-index 2a4c928281c7e455d6f210aeb599881855d328f8..a3b79608f7e9c0652cd7ccaf27abf2b3a0cf90d7 100644
+index 2339fdafca6287ecf5f1cca77cc1d9a6c60d2bad..93e4abd78a4993558f46a039182550fef61be45a 100644
 --- a/net/minecraft/world/level/BlockGetter.java
 +++ b/net/minecraft/world/level/BlockGetter.java
 @@ -2,6 +2,7 @@ package net.minecraft.world.level;

@@ -5,10 +5,10 @@ Subject: [PATCH] Reconcile player waypoints after movement validation
 
 
 diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
-index 682fb7c3bd9e3e88c513be25d598ef9fb32c2904..115a84e1f89d03a97f91adee741ec84539a486d6 100644
+index b420e52badfe025f2d12f2f01e2f9b4bfbb49de7..4cb28f65582d1cd6e0389c094d6c81eb74e9f103 100644
 --- a/net/minecraft/server/level/ServerChunkCache.java
 +++ b/net/minecraft/server/level/ServerChunkCache.java
-@@ -940,7 +940,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -939,7 +939,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
      public void move(final ServerPlayer player) {
          if (!player.isRemoved()) {
              this.chunkMap.move(player);
@@ -18,10 +18,10 @@ index 682fb7c3bd9e3e88c513be25d598ef9fb32c2904..115a84e1f89d03a97f91adee741ec845
              }
          }
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index 8706b798cb94e82737735c817407748e273b1e01..1cb54fb8bc654354cbf762a8837de986c6b4278c 100644
+index 2863c663ae749a23502e292b541a153c31092a1b..6933d062c337d2b9ec73c2d26f6be3c9c57a0ee1 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
-@@ -1662,6 +1662,74 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1714,6 +1714,74 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          return new RespawnResult(transition.withChangedLocation(selected), isBedSpawn, isAnchorSpawn);
      }
  
@@ -97,10 +97,10 @@ index 8706b798cb94e82737735c817407748e273b1e01..1cb54fb8bc654354cbf762a8837de986
          return this.getAttributeValue(Attributes.WAYPOINT_RECEIVE_RANGE) > 0.0;
      }
 diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-index 6af717544c04982d1befe28caed7bd51d91e7a5e..212e4fa7992e3ea41eef4015e299f42388b2196c 100644
+index 71a16e878d7b4a3d1cb33d1c62eaa19d15032275..be0546599fd01026cf1d39de91973be6d53131d7 100644
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-@@ -1524,6 +1524,25 @@ public class ServerGamePacketListenerImpl
+@@ -1527,6 +1527,25 @@ public class ServerGamePacketListenerImpl
          final float requestedXRot,
          final boolean isOnGround,
          final boolean horizontalCollision
@@ -127,10 +127,10 @@ index 6af717544c04982d1befe28caed7bd51d91e7a5e..212e4fa7992e3ea41eef4015e299f423
          double targetX = clampHorizontal(requestedX);
          double targetY = clampVertical(requestedY);
 diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
-index 2b1c1fd5469bd4f2ea63281c26ea22515dce17df..cc8ae5b615e16195ea5444ccf8afcd44581d7d4f 100644
+index dc68ed20d5935fe9dfb6872a6bdb7a50c070fcee..af863564516962d68f039bb10c1250e54840b882 100644
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
-@@ -5471,7 +5471,8 @@ public abstract class Entity
+@@ -5510,7 +5510,8 @@ public abstract class Entity
              }
  
              this.levelCallback.onMove();

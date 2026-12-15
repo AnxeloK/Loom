@@ -5,24 +5,24 @@ Subject: [PATCH] Publish world and chunk visibility for UUID lookups
 
 
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index 2a693b91947da0accac13615b0ce2891b728eb38..e67c12ac5796c2eb3be9c1ba3ca7e8d0a0b42766 100644
+index cd21d646fd186b9f1cadd64fb2ad85a566ea43ed..a5b608d91ba7e75040047818a02de97e6c233f5b 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -253,7 +253,8 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -256,7 +256,8 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
      private String localIp;
      private int port = -1;
      private final LayeredRegistryAccess<RegistryLayer> registries;
--    private Map<ResourceKey<Level>, ServerLevel> levels = Maps.newLinkedHashMap();
+-    private Map<ResourceKey<Level>, ServerLevel> levels = new LinkedHashMap<>();
 +    // Worlds are replaced as an immutable snapshot. UUID lookups can read it from another owner.
-+    private volatile Map<ResourceKey<Level>, ServerLevel> levels = Maps.newLinkedHashMap();
++    private volatile Map<ResourceKey<Level>, ServerLevel> levels = new LinkedHashMap<>();
      private PlayerList playerList;
      private volatile boolean running = true;
-     private volatile boolean isRestarting = false; // Paper - flag to signify we're attempting to restart
+     public volatile boolean hasStarted = false; // Paper
 diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
-index cc8ae5b615e16195ea5444ccf8afcd44581d7d4f..cc36a48046a44bb72468dc0bcdb91418f4d5e8eb 100644
+index af863564516962d68f039bb10c1250e54840b882..e46183c6c1d6c4debab0457c6eee0d2736d5b7e5 100644
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
-@@ -490,7 +490,7 @@ public abstract class Entity
+@@ -485,7 +485,7 @@ public abstract class Entity
      // Paper end
      // Paper start - rewrite chunk system
      private final boolean isHardColliding = this.moonrise$isHardCollidingUncached();

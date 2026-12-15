@@ -1,0 +1,131 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 23:39:38 +0200
+Subject: [PATCH] Avoid redundant grouping for single-world movement batches
+
+
+diff --git a/net/minecraft/network/PacketProcessor.java b/net/minecraft/network/PacketProcessor.java
+index 3caca9577c4e6870db2f00f473d10c827ca83d9d..3b832571882ff0a63f43abb9aed784c54722b4a6 100644
+--- a/net/minecraft/network/PacketProcessor.java
++++ b/net/minecraft/network/PacketProcessor.java
+@@ -96,18 +96,23 @@ public class PacketProcessor implements AutoCloseable {
+                 return new DrainResult(0, 0);
+             }
+             final ListenerAndPacket<?> first = PacketProcessor.this.packetsToBeHandled.peek();
+-            if (first == null || !first.isWorldMovementPacket()
++            if (first == null) {
++                return new DrainResult(0, 0);
++            }
++            if (!first.isWorldMovementPacket()
+                 || !(first.listener() instanceof net.minecraft.server.network.ServerGamePacketListenerImpl)) {
+-                final boolean urgent = PacketProcessor.this.hasUrgentPacketAtHead();
++                final boolean urgent = first.isUrgentControlPacket();
+                 return this.executeSinglePacket() ? new DrainResult(1, urgent ? 1 : 0) : new DrainResult(0, 0);
+             }
+ 
+             final List<PendingWorldPacket> pending = new ArrayList<>();
+-            final Map<net.minecraft.server.level.ServerLevel, List<PendingWorldPacket>> byWorld = new LinkedHashMap<>();
++            net.minecraft.server.level.ServerLevel firstWorld = null;
++            Map<net.minecraft.server.level.ServerLevel, List<PendingWorldPacket>> groups = null;
++            boolean complete = false;
+             PacketProcessor.this.worldPacketsInFlight = true;
+             try {
+                 for (int index = 0; index < limit; ++index) {
+-                    final ListenerAndPacket<?> head = PacketProcessor.this.packetsToBeHandled.peek();
++                    final ListenerAndPacket<?> head = index == 0 ? first : PacketProcessor.this.packetsToBeHandled.peek();
+                     if (head == null || !head.isWorldMovementPacket()
+                         || !(head.listener() instanceof net.minecraft.server.network.ServerGamePacketListenerImpl listener)) {
+                         break;
+@@ -117,23 +122,40 @@ public class PacketProcessor implements AutoCloseable {
+                     if (world.getServer() != server) {
+                         throw new IllegalArgumentException("Player packet belongs to another server");
+                     }
++                    // A single world can consume the ordered prefix directly. Split only on the first world change.
++                    if (firstWorld == null) {
++                        firstWorld = world;
++                    } else if (groups == null && firstWorld != world) {
++                        groups = new LinkedHashMap<>();
++                        groups.put(firstWorld, new ArrayList<>(pending));
++                    }
+                     PacketProcessor.this.packetsToBeHandled.remove();
+                     final PendingWorldPacket task = new PendingWorldPacket(head, player);
+                     pending.add(task);
+-                    byWorld.computeIfAbsent(world, ignored -> new ArrayList<>()).add(task);
++                    if (groups != null) {
++                        groups.computeIfAbsent(world, ignored -> new ArrayList<>()).add(task);
++                    }
+                 }
++                final var byWorld = groups;
++                final var worlds = byWorld == null ? List.of(firstWorld) : new ArrayList<>(byWorld.keySet());
+                 net.minecraft.server.threading.TickRegions.runJoinedWorldPhase(
+-                    server, new ArrayList<>(byWorld.keySet()), world -> {
++                    server, worlds, world -> {
+                         final var context = net.minecraft.server.threading.TickRegions.pushLevelContext(world);
+                         try {
+                             // A transfer or replacement defers this connection's remaining prefix together.
+-                            final Map<PacketListener, Boolean> deferred = new IdentityHashMap<>();
+-                            for (final PendingWorldPacket task : byWorld.get(world)) {
++                            Map<PacketListener, Boolean> deferred = null;
++                            for (final PendingWorldPacket task : byWorld == null ? pending : byWorld.get(world)) {
+                                 if (PacketProcessor.this.closed) {
+                                     break;
+                                 }
+                                 final var listener = (net.minecraft.server.network.ServerGamePacketListenerImpl)task.task.listener();
+-                                if (deferred.containsKey(listener) || listener.player != task.player || task.player.level() != world) {
++                                if (deferred != null && deferred.containsKey(listener)) {
++                                    continue;
++                                }
++                                if (listener.player != task.player || task.player.level() != world) {
++                                    if (deferred == null) {
++                                        deferred = new IdentityHashMap<>();
++                                    }
+                                     deferred.put(listener, Boolean.TRUE);
+                                 } else {
+                                     task.executed = true;
+@@ -159,14 +181,17 @@ public class PacketProcessor implements AutoCloseable {
+                         }
+                     }
+                 }
++                complete = packets == pending.size();
+                 return new DrainResult(packets, urgentPackets);
+             } finally {
+                 // A failing callback or close must not lose or replay the unstarted part of the prefix.
+                 try {
+-                    for (int index = pending.size() - 1; index >= 0; --index) {
+-                        final PendingWorldPacket task = pending.get(index);
+-                        if (!task.executed) {
+-                            PacketProcessor.this.packetsToBeHandled.addFirst(task.task);
++                    if (!complete) {
++                        for (int index = pending.size() - 1; index >= 0; --index) {
++                            final PendingWorldPacket task = pending.get(index);
++                            if (!task.executed) {
++                                PacketProcessor.this.packetsToBeHandled.addFirst(task.task);
++                            }
+                         }
+                     }
+                 } finally {
+@@ -261,8 +286,9 @@ public class PacketProcessor implements AutoCloseable {
+ 
+     public void processQueuedPackets() {
+         if (!this.closed && !this.worldPacketsInFlight) {
+-            while (!this.packetsToBeHandled.isEmpty()) {
+-                this.packetsToBeHandled.poll().handle();
++            ListenerAndPacket<?> task;
++            while ((task = this.packetsToBeHandled.poll()) != null) {
++                task.handle();
+             }
+         }
+     }
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+index a5b608d91ba7e75040047818a02de97e6c233f5b..56572f66fd78ea526e23c235c468e760a87d822a 100644
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -1403,7 +1403,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+     }
+ 
+     private boolean executeTickStartPacket(final TickStartPacketDrain drain, final PacketProcessor.@Nullable PacketBatch batch) {
+-        final boolean urgent = this.packetProcessor.hasUrgentPacketAtHead();
++        final boolean urgent = batch == null && this.packetProcessor.hasUrgentPacketAtHead();
+         final long start = Util.getNanos();
+         final PacketProcessor.DrainResult result;
+         if (batch == null) {

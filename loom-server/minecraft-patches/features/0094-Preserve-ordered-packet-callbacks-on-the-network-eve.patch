@@ -1,0 +1,92 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 23:39:38 +0200
+Subject: [PATCH] Preserve ordered packet callbacks on the network event loop
+
+
+diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
+index 73245bb57ce355d70cf560ad6288cf4c7550f3e0..7e003c0e5fa32825d1e8ef64862715a0a49de0a2 100644
+--- a/net/minecraft/network/Connection.java
++++ b/net/minecraft/network/Connection.java
+@@ -486,26 +486,55 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+         }
+     }
+ 
++    // Loom start - ordered packet and event-loop callback
++    /**
++     * Submits one packet after earlier queued packets, then runs the optional callback in the same Netty task.
++     * The callback follows submission, even when flushing is deferred. Closing the channel cancels pending callbacks.
++     */
++    public void sendPacketAndScheduleNettyTask(final Packet<?> packet, final boolean flush, final @Nullable Runnable after) {
++        final boolean connected = this.isConnected();
++        if (!connected && !this.preparing) {
++            return;
++        }
++
++        packet.onPacketDispatch(this.getPlayer());
++        if (connected && this.pendingActions.isEmpty() && packet.isReady()) {
++            this.schedulePacketWrite(packet, null, flush, after);
++        } else {
++            this.pendingActions.add(new PacketSendAction(packet, flush, after));
++            this.flushQueue();
++        }
++    }
++
+     private void sendPacket(final Packet<?> packet, final @Nullable ChannelFutureListener listener, final boolean flush) {
+-        this.sentPackets++;
+         if (this.channel.eventLoop().inEventLoop()) {
++            this.sentPackets++;
+             this.doSendPacket(packet, listener, flush);
+         } else {
+-            this.loomPendingEventLoopWrites.incrementAndGet();
+-            try {
+-                this.channel.eventLoop().execute(() -> {
+-                    try {
+-                        this.doSendPacket(packet, listener, flush);
+-                    } finally {
+-                        this.loomPendingEventLoopWrites.decrementAndGet();
++            this.schedulePacketWrite(packet, listener, flush, null);
++        }
++    }
++
++    private void schedulePacketWrite(final Packet<?> packet, final @Nullable ChannelFutureListener listener, final boolean flush, final @Nullable Runnable after) {
++        this.sentPackets++;
++        this.loomPendingEventLoopWrites.incrementAndGet();
++        try {
++            this.channel.eventLoop().execute(() -> {
++                try {
++                    this.doSendPacket(packet, listener, flush);
++                    if (after != null && this.isConnected()) {
++                        after.run();
+                     }
+-                });
+-            } catch (final RuntimeException ex) {
+-                this.loomPendingEventLoopWrites.decrementAndGet();
+-                throw ex;
+-            }
++                } finally {
++                    this.loomPendingEventLoopWrites.decrementAndGet();
++                }
++            });
++        } catch (final RuntimeException ex) {
++            this.loomPendingEventLoopWrites.decrementAndGet();
++            throw ex;
+         }
+     }
++    // Loom end - ordered packet and event-loop callback
+ 
+     private void doSendPacket(final Packet<?> packet, final @Nullable ChannelFutureListener listener, final boolean flush) {
+         // Paper start - Optimize network
+@@ -1169,6 +1198,12 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+     private static final class PacketSendAction extends WrappedConsumer {
+         private final Packet<?> packet;
+ 
++        // Loom - keep readiness checks and disconnect cleanup in the normal packet queue.
++        private PacketSendAction(final Packet<?> packet, final boolean flush, final @Nullable Runnable after) {
++            super(connection -> connection.schedulePacketWrite(packet, null, flush, after));
++            this.packet = packet;
++        }
++
+         private PacketSendAction(final Packet<?> packet, @Nullable final ChannelFutureListener channelFutureListener, final boolean flush) {
+             super(connection -> connection.sendPacket(packet, channelFutureListener, flush));
+             this.packet = packet;

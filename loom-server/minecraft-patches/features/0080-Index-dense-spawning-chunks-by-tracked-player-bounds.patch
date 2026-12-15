@@ -5,7 +5,7 @@ Subject: [PATCH] Index dense spawning chunks by tracked player bounds
 
 
 diff --git a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
-index e61747c3d17fb422ea83479c3812a49c164a3807..bb1709065b156589b697ddee4056253eec48eb4d 100644
+index 71dfe934a6775b7482eca72c87cfce3311178e91..aad4ac38fc10a71b7be52f1497ea90d7776708e9 100644
 --- a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
 +++ b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
 @@ -77,6 +77,21 @@ public final class NearbyPlayers {
@@ -31,10 +31,10 @@ index e61747c3d17fb422ea83479c3812a49c164a3807..bb1709065b156589b697ddee4056253e
          final TrackedPlayer[] newTrackers = new TrackedPlayer[TOTAL_MAP_TYPES];
          if (this.players.putIfAbsent(player, newTrackers) != null) {
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index b3d968097d7e2f552906d84051a81271f1772f10..07beca9816209bbc7bf8fecffb7c8ea443200d60 100644
+index 743cd4e04c1dbf68650c00e54279fef917310898..cdaaed90d1a832ff4677cb14166b4ee1a5ed780d 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
-@@ -761,6 +761,9 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -749,6 +749,9 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          if (plan == null || !plan.matches(raw, size)) {
              this.spawningChunkFilterPlan = plan = new SpawningChunkFilterPlan(this, raw, size);
          }
@@ -44,7 +44,7 @@ index b3d968097d7e2f552906d84051a81271f1772f10..07beca9816209bbc7bf8fecffb7c8ea4
          if (plan.isParallel()) {
              plan.collect(output);
              return;
-@@ -792,11 +795,13 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -780,11 +783,13 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          private final boolean[] included;
          private final List<net.minecraft.server.threading.TickRegions.RegionBoundTask> tasks;
          private @Nullable Long2IntOpenHashMap chunkIndices;
@@ -58,7 +58,7 @@ index b3d968097d7e2f552906d84051a81271f1772f10..07beca9816209bbc7bf8fecffb7c8ea4
              if (size <= 1) {
                  this.tasks = List.of();
                  return;
-@@ -876,6 +881,112 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -864,6 +869,112 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
              return this.tasks.size() > 1;
          }
  

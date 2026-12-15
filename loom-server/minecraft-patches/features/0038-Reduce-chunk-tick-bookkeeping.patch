@@ -6,10 +6,10 @@ Subject: [PATCH] Reduce chunk tick bookkeeping
 Reuse palette buffers, cache stable tick plans, and use primitive proximity checks to reduce repeated chunk-tick setup work.
 
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index 73d90a78d760ad7108e587ac4ebe496e61e829b1..4fdcf59ae3e9dda3155506f53c97e44bc6573c39 100644
+index fba55cd8d16124e4c6f46a382c8025d214b3c9b3..5bab135a148374d1166d7657759856cf7ad01c2f 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
-@@ -702,7 +702,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -695,7 +695,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
      }
  
      // Paper start - optimise chunk tick iteration
@@ -18,7 +18,7 @@ index 73d90a78d760ad7108e587ac4ebe496e61e829b1..4fdcf59ae3e9dda3155506f53c97e44b
          final ca.spottedleaf.moonrise.patches.chunk_system.level.chunk.ChunkData chunkData = ((ca.spottedleaf.moonrise.patches.chunk_system.level.chunk.ChunkSystemLevelChunk)levelChunk).moonrise$getChunkHolder().holderData;
          final ca.spottedleaf.moonrise.common.misc.NearbyPlayers.TrackedChunk nearbyPlayers = chunkData.nearbyPlayers;
          if (nearbyPlayers == null) {
-@@ -728,7 +728,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -721,7 +721,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
                  continue;
              }
              double blockRange = (double) ((event.getSpawnRadius() << 4) * (event.getSpawnRadius() << 4));
@@ -27,7 +27,7 @@ index 73d90a78d760ad7108e587ac4ebe496e61e829b1..4fdcf59ae3e9dda3155506f53c97e44b
                  // Paper end - PlayerNaturallySpawnCreaturesEvent
                  return true;
              }
-@@ -749,7 +749,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -742,7 +742,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          for (int i = 0; i < size; ++i) {
              final LevelChunk levelChunk = raw[i];
  
@@ -36,7 +36,7 @@ index 73d90a78d760ad7108e587ac4ebe496e61e829b1..4fdcf59ae3e9dda3155506f53c97e44b
                  continue;
              }
  
-@@ -782,10 +782,23 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -775,10 +775,23 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
      }
  
      public boolean anyPlayerCloseEnoughTo(final BlockPos pos, final int maxDistance) {
@@ -62,7 +62,7 @@ index 73d90a78d760ad7108e587ac4ebe496e61e829b1..4fdcf59ae3e9dda3155506f53c97e44b
                  return true;
              }
          }
-@@ -865,26 +878,26 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -858,26 +871,26 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
      }
  
      public boolean playerIsCloseEnoughForSpawning(final ServerPlayer player, final ChunkPos pos, final double range) { // Spigot // Paper - chunk tick iteration optimisation - public
@@ -102,7 +102,7 @@ index 73d90a78d760ad7108e587ac4ebe496e61e829b1..4fdcf59ae3e9dda3155506f53c97e44b
          double zd = zPos - pos.z;
          return xd * xd + zd * zd;
 diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
-index 869780f046f6df61c0cb1277b7cd93f798b51181..a5e1eac38dae8b8716913e5953d88818d34af543 100644
+index 25176a35dc72d53ffcf2cc8542d4e531bbbc8d4a..2569d2fc5651ed61f79b2dadb641af746f743607 100644
 --- a/net/minecraft/server/level/ServerChunkCache.java
 +++ b/net/minecraft/server/level/ServerChunkCache.java
 @@ -8,6 +8,7 @@ import it.unimi.dsi.fastutil.objects.ObjectArrayList;
@@ -113,7 +113,7 @@ index 869780f046f6df61c0cb1277b7cd93f798b51181..a5e1eac38dae8b8716913e5953d88818
  import java.util.Arrays;
  import java.util.List;
  import java.util.Objects;
-@@ -163,6 +164,8 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -164,6 +165,8 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
      // Paper end - rewrite chunk system
      // Paper start - chunk tick iteration optimisations
      private final ca.spottedleaf.moonrise.common.util.SimpleThreadUnsafeRandom shuffleRandom = new ca.spottedleaf.moonrise.common.util.SimpleThreadUnsafeRandom(0L);
@@ -122,7 +122,7 @@ index 869780f046f6df61c0cb1277b7cd93f798b51181..a5e1eac38dae8b8716913e5953d88818
      private void iterateTickingChunksFaster() {
          final ServerLevel world = this.level;
          final int randomTickSpeed = world.getGameRules().get(GameRules.RANDOM_TICK_SPEED);
-@@ -178,82 +181,141 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -179,82 +182,141 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
          final int size = entityTickingChunks.size();
  
          java.util.Objects.checkFromToIndex(0, size, raw.length);
@@ -327,10 +327,10 @@ index 869780f046f6df61c0cb1277b7cd93f798b51181..a5e1eac38dae8b8716913e5953d88818
              if ((i & 7) == 0) {
                  ((ca.spottedleaf.moonrise.patches.chunk_system.server.ChunkSystemMinecraftServer)this.level.getServer()).moonrise$executeMidTickTasks();
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index b03932562cd61caac3088cd64061eedd77e3fed6..b00be3ab8139940a1125baf937a9a1248d774d3d 100644
+index 69e94656e6ec4cdc661fc15eab237d58376ef8c3..9a68ea06109653543f871a2bee0253724a1b6bd2 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
-@@ -1052,19 +1052,13 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1051,19 +1051,13 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
      // Paper start - optimise random ticking
      private final ca.spottedleaf.moonrise.common.util.SimpleThreadUnsafeRandom simpleRandom = new ca.spottedleaf.moonrise.common.util.SimpleThreadUnsafeRandom(net.minecraft.world.level.levelgen.RandomSupport.generateUniqueSeed());
  
@@ -353,7 +353,7 @@ index b03932562cd61caac3088cd64061eedd77e3fed6..b00be3ab8139940a1125baf937a9a124
  
          for (int sectionIndex = 0, sectionsLen = sections.length; sectionIndex < sectionsLen; sectionIndex++) {
              final int offsetY = (sectionIndex + minSection) << 4;
-@@ -1106,11 +1100,24 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1105,11 +1099,24 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
      // Paper end - optimise random ticking
  
      public void tickChunk(final LevelChunk chunk, final int tickSpeed) {
@@ -383,7 +383,7 @@ index b03932562cd61caac3088cd64061eedd77e3fed6..b00be3ab8139940a1125baf937a9a124
          profiler.push("iceandsnow");
  
          if (!this.paperConfig().environment.disableIceAndSnow) { // Paper - Option to disable ice and snow
-@@ -1123,17 +1130,17 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1122,17 +1129,17 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
  
          profiler.popPush("tickBlocks");
          if (tickSpeed > 0) {
@@ -404,12 +404,12 @@ index b03932562cd61caac3088cd64061eedd77e3fed6..b00be3ab8139940a1125baf937a9a124
 +        int minZ = chunk.locZ << 4;
          ProfilerFiller profiler = Profiler.get();
          profiler.push("thunder");
-         if (!this.paperConfig().environment.disableThunder && raining && this.isThundering() && this.spigotConfig.thunderChance > 0 && this.random.nextInt(this.spigotConfig.thunderChance) == 0) { // Spigot // Paper - Option to disable thunder
+         if (!this.paperConfig().environment.disableThunder && raining && this.isThundering() && this.paperConfig().environment.thunderChance > 0 && this.random.nextInt(this.paperConfig().environment.thunderChance) == 0) { // Spigot // Paper - Option to disable thunder
 diff --git a/net/minecraft/world/level/chunk/PalettedContainer.java b/net/minecraft/world/level/chunk/PalettedContainer.java
-index 55037971b2631100ac5fd5fd8157adbbc0604d36..e95600c87cec8e8de2393da4863eb77637a526ec 100644
+index b55561ece7d848f543cf825e96e9972dda0099d8..6882fed49d2a30c90782f89e6fb095cb39de1712 100644
 --- a/net/minecraft/world/level/chunk/PalettedContainer.java
 +++ b/net/minecraft/world/level/chunk/PalettedContainer.java
-@@ -332,7 +332,8 @@ public class PalettedContainer<T> implements PaletteResize<T>, PalettedContainer
+@@ -362,7 +362,8 @@ public class PalettedContainer<T> implements PaletteResize<T>, PalettedContainer
                      Palette<T> oldPalette = new HashMapPalette<>(bitsOnDisc, paletteEntries);
                      SimpleBitStorage oldStorage = new SimpleBitStorage(bitsOnDisc, entryCount, data);
                      Palette<T> newPalette = storedConfiguration.createPalette(strategy, paletteEntries);
@@ -419,7 +419,7 @@ index 55037971b2631100ac5fd5fd8157adbbc0604d36..e95600c87cec8e8de2393da4863eb776
                      palette = newPalette;
                      storage = new SimpleBitStorage(storedConfiguration.bitsInMemory(), entryCount, newContents);
                  }
-@@ -444,14 +445,18 @@ public class PalettedContainer<T> implements PaletteResize<T>, PalettedContainer
+@@ -474,14 +475,18 @@ public class PalettedContainer<T> implements PaletteResize<T>, PalettedContainer
          // Paper end - optimise PalettedContainer packing
      }
  
@@ -441,7 +441,7 @@ index 55037971b2631100ac5fd5fd8157adbbc0604d36..e95600c87cec8e8de2393da4863eb776
              int id = buffer[index];
              if (id != lastReadId) {
                  lastReadId = id;
-@@ -460,8 +465,6 @@ public class PalettedContainer<T> implements PaletteResize<T>, PalettedContainer
+@@ -490,8 +495,6 @@ public class PalettedContainer<T> implements PaletteResize<T>, PalettedContainer
  
              buffer[index] = lastWrittenId;
          }

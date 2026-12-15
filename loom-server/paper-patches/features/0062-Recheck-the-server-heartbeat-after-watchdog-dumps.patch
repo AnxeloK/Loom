@@ -5,7 +5,7 @@ Subject: [PATCH] Recheck the server heartbeat after watchdog dumps
 
 
 diff --git a/src/main/java/org/spigotmc/WatchdogThread.java b/src/main/java/org/spigotmc/WatchdogThread.java
-index ac1f10c0bfb6a7e35951c25462508f7dde631089..e3ee40c3e1211112a291bde19ef1bc8180c18bbc 100644
+index 1c91c91853c6a0a949ee30c0f4adc58bd9365127..f198bc15cb3af86088fe3b21b0b371f853ebcb7c 100644
 --- a/src/main/java/org/spigotmc/WatchdogThread.java
 +++ b/src/main/java/org/spigotmc/WatchdogThread.java
 @@ -25,8 +25,8 @@ public class WatchdogThread extends ca.spottedleaf.moonrise.common.util.TickThre
@@ -74,7 +74,7 @@ index ac1f10c0bfb6a7e35951c25462508f7dde631089..e3ee40c3e1211112a291bde19ef1bc81
 -                        if (this.restart) {
 +                        final boolean restarting = this.restart;
 +                        if (restarting) {
-                             RestartCommand.addShutdownHook(SpigotConfig.restartScript);
+                             RestartCommand.addShutdownHook(io.papermc.paper.configuration.GlobalConfiguration.get().watchdog.restartScript);
                          }
                          // try one last chance to safe shutdown on main in case it 'comes back'
                          server.abnormalExit = true;

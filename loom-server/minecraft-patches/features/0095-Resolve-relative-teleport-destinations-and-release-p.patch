@@ -1,0 +1,71 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 23:49:04 +0200
+Subject: [PATCH] Resolve relative teleport destinations and release partial
+ region claims
+
+
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index 8f57b0740acee9c9c6f5b4bba35231fc5351df2c..228ee1ff5d31a17a1c7e040232919e0b3ba70c2d 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -1956,7 +1956,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+ 
+             if (newLevel.dimension() == lastDimension) {
+                 final TeleportTransition sameDimensionTransition = transition;
+-                runWithTeleportOwnerContext(newLevel, this.chunkPosition(), sameDimensionTransition.position(), () -> {
++                runWithTeleportOwnerContext(newLevel, this.chunkPosition(), this.teleportOwnerTarget(sameDimensionTransition), () -> {
+                     this.connection.internalTeleport(PositionMoveRotation.of(sameDimensionTransition), sameDimensionTransition.relatives()); // CraftBukkit
+                     this.connection.resetPosition();
+                     sameDimensionTransition.postTeleportTransition().onTransition(this);
+@@ -1985,7 +1985,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+             profiler.pop();
+             profiler.push("placing");
+             this.setServerLevel(destinationLevel);
+-            runWithTeleportOwnerContext(destinationLevel, this.chunkPosition(), dimensionTransition.position(), () -> {
++            runWithTeleportOwnerContext(destinationLevel, this.chunkPosition(), this.teleportOwnerTarget(dimensionTransition), () -> {
+                 this.connection.internalTeleport(PositionMoveRotation.of(dimensionTransition), dimensionTransition.relatives()); // CraftBukkit - use internal teleport without event
+                 this.connection.resetPosition();
+                 destinationLevel.addDuringTeleport(this);
+@@ -2016,6 +2016,17 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+         }
+     }
+ 
++    private Vec3 teleportOwnerTarget(final TeleportTransition transition) {
++        // Position flags encode deltas. Resolve them after event redirects and dismounts,
++        // using the same origin as the movement and chunk preparation paths.
++        if (transition.relatives().contains(Relative.X) || transition.relatives().contains(Relative.Z)) {
++            return PositionMoveRotation.calculateAbsolute(
++                PositionMoveRotation.of(this), PositionMoveRotation.of(transition), transition.relatives()
++            ).position();
++        }
++        return transition.position();
++    }
++
+     private static void runWithTeleportOwnerContext(final ServerLevel level, final ChunkPos currentChunk, final Vec3 targetPosition, final Runnable action) {
+         final int targetChunkX = Mth.floor(targetPosition.x()) >> 4;
+         final int targetChunkZ = Mth.floor(targetPosition.z()) >> 4;
+@@ -2040,15 +2051,15 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+         ) {
+             net.minecraft.server.threading.TickRegions.RegionContext currentContext = null;
+             net.minecraft.server.threading.TickRegions.RegionContext targetContext = null;
+-            if (!net.minecraft.server.threading.TickRegions.isCurrentThreadOwnerQuiet(level, currentMinChunkX, currentMinChunkZ, currentMaxChunkX, currentMaxChunkZ)) {
+-                currentContext = net.minecraft.server.threading.TickRegions.pushRegionContext(
+-                    level, currentMinChunkX, currentMinChunkZ, currentMaxChunkX, currentMaxChunkZ
+-                );
+-            }
+-            if (!net.minecraft.server.threading.TickRegions.isCurrentThreadOwnerQuiet(level, targetMinChunkX, targetMinChunkZ, targetMaxChunkX, targetMaxChunkZ)) {
+-                targetContext = net.minecraft.server.threading.TickRegions.pushRegionContext(level, targetMinChunkX, targetMinChunkZ, targetMaxChunkX, targetMaxChunkZ);
+-            }
+             try {
++                if (!net.minecraft.server.threading.TickRegions.isCurrentThreadOwnerQuiet(level, currentMinChunkX, currentMinChunkZ, currentMaxChunkX, currentMaxChunkZ)) {
++                    currentContext = net.minecraft.server.threading.TickRegions.pushRegionContext(
++                        level, currentMinChunkX, currentMinChunkZ, currentMaxChunkX, currentMaxChunkZ
++                    );
++                }
++                if (!net.minecraft.server.threading.TickRegions.isCurrentThreadOwnerQuiet(level, targetMinChunkX, targetMinChunkZ, targetMaxChunkX, targetMaxChunkZ)) {
++                    targetContext = net.minecraft.server.threading.TickRegions.pushRegionContext(level, targetMinChunkX, targetMinChunkZ, targetMaxChunkX, targetMaxChunkZ);
++                }
+                 action.run();
+             } finally {
+                 if (targetContext != null) {

@@ -1,0 +1,80 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 23:12:32 +0200
+Subject: [PATCH] Keep identical-looking command branches permission isolated
+
+
+diff --git a/src/test/java/net/minecraft/commands/CommandTreePermissionsTest.java b/src/test/java/net/minecraft/commands/CommandTreePermissionsTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..67ef4457a7a767dc61569486cc45ab7e026a6678
+--- /dev/null
++++ b/src/test/java/net/minecraft/commands/CommandTreePermissionsTest.java
+@@ -0,0 +1,68 @@
++package net.minecraft.commands;
++
++import net.minecraft.server.MinecraftServer;
++import net.minecraft.server.level.ServerLevel;
++import net.minecraft.server.level.ServerPlayer;
++import net.minecraft.world.flag.FeatureFlags;
++import org.bukkit.support.RegistryHelper;
++import org.bukkit.support.environment.Normal;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertNotNull;
++import static org.junit.jupiter.api.Assertions.assertNull;
++import static org.junit.jupiter.api.Assertions.assertSame;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.when;
++
++@Normal
++class CommandTreePermissionsTest {
++    @Test
++    void redirectKeepsItsOwnPermissionFilteredTarget() {
++        final Commands commands = new Commands(dispatcher -> {
++            final var restricted = Commands.literal("shared").then(Commands.literal("staff").requires(source -> false)).build();
++            final var open = Commands.literal("shared").then(Commands.literal("staff")).build();
++            dispatcher.register(Commands.literal("first").then(restricted));
++            dispatcher.register(Commands.literal("second").then(open));
++            dispatcher.register(Commands.literal("alias").redirect(restricted));
++        });
++
++        final var root = commands.suggestionBox().buildUsableCommandRoot(player());
++        final var redirected = root.getChild("alias").getRedirect();
++        assertSame(root.getChild("first").getChild("shared"), redirected);
++        assertNull(redirected.getChild("staff"));
++        assertNotNull(root.getChild("second").getChild("shared").getChild("staff"));
++    }
++
++    @Test
++    void forwardAliasFiltersNestedCommandsAndPreservesBackReferences() {
++        final Commands commands = new Commands(dispatcher -> {
++            final var target = Commands.literal("target")
++                .then(Commands.literal("tools")
++                    .then(Commands.literal("public"))
++                    .then(Commands.literal("staff").requires(source -> false)))
++                .build();
++            target.addChild(Commands.literal("again").redirect(target).build());
++            dispatcher.register(Commands.literal("alias").redirect(target));
++            dispatcher.getRoot().addChild(target);
++        });
++
++        final var root = commands.suggestionBox().buildUsableCommandRoot(player());
++        final var alias = root.getChild("alias");
++        assertNotNull(alias.getChild("tools").getChild("public"));
++        assertNull(alias.getChild("tools").getChild("staff"));
++        assertSame(alias, alias.getChild("again").getRedirect());
++        assertSame(root.getChild("target"), root.getChild("target").getChild("again").getRedirect());
++        assertNotNull(commands.suggestionBox().dispatcher.getRoot().getChild("target").getChild("tools").getChild("staff"));
++    }
++
++    private static ServerPlayer player() {
++        final ServerPlayer player = mock(ServerPlayer.class);
++        final ServerLevel level = mock(ServerLevel.class);
++        final MinecraftServer server = mock(MinecraftServer.class);
++        when(player.level()).thenReturn(level);
++        when(level.getServer()).thenReturn(server);
++        when(level.enabledFeatures()).thenReturn(FeatureFlags.VANILLA_SET);
++        when(server.reloadableRegistries()).thenReturn(RegistryHelper.context().datapack().fullRegistries());
++        return player;
++    }
++}

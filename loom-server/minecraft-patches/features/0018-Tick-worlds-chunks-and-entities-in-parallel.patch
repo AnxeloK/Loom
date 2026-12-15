@@ -5,7 +5,7 @@ Subject: [PATCH] Tick worlds, chunks, and entities in parallel
 
 
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup.java b/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup.java
-index 328784ba08236553e49d62320b79f7222292412f..9448f253d2a0b6806a4c3bae5f99d966978f41ad 100644
+index 85c2d2fe2f3606a26e3c67435e90f92b00eff99d..524f1507a64eaf089ffd4b8f006e760e08f6d415 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup.java
 @@ -958,7 +958,9 @@ public abstract class EntityLookup implements LevelEntityGetter<Entity> {
@@ -79,16 +79,16 @@ index 328784ba08236553e49d62320b79f7222292412f..9448f253d2a0b6806a4c3bae5f99d966
 +        // reused this id would not be == this.entity.
 +        public boolean isStale() {
 +            final Entity entity = this.entity;
-+            return EntityLookup.this.entityById.get((long) entity.getId()) != entity;
++            return EntityLookup.this.entityById.get(entity.getId()) != entity;
 +        }
      }
  
      protected static final class NoOpCallback implements EntityInLevelCallback {
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index bef527f4677df09b87d8da49b5d779133a9f0d89..97a8f0c399975ee55aa6098e60d4ec4b0b4b36e3 100644
+index 9637124100c728bc12979f35f5f289b1549e0fda..cfbdc4b99f1ebdd73850ce5b9825ee84389f1eb0 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -474,6 +474,12 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -478,6 +478,12 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          // if we execute too many tasks, that's fine - we have logic to correctly handle overuse of allocated time.
          boolean executed = false;
          for (final ServerLevel world : this.getAllLevels()) {
@@ -101,7 +101,7 @@ index bef527f4677df09b87d8da49b5d779133a9f0d89..97a8f0c399975ee55aa6098e60d4ec4b
              long currTime = System.nanoTime();
              if (currTime - ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)world).moonrise$getLastMidTickFailure() <= TASK_EXECUTION_FAILURE_BACKOFF) {
                  continue;
-@@ -1978,21 +1984,28 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1990,21 +1996,28 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          this.updateEffectiveRespawnData();
  
          this.isIteratingOverLevels = true; // Paper - Throw exception on world create while being ticked
@@ -134,7 +134,7 @@ index bef527f4677df09b87d8da49b5d779133a9f0d89..97a8f0c399975ee55aa6098e60d4ec4b
                  level.fillReportDetails(report);
                  throw new ReportedException(report);
              } finally {
-@@ -2000,10 +2013,8 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2012,10 +2025,8 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
              }
              net.minecraft.server.threading.TickRegions.postWorldTick(level);
  
@@ -147,10 +147,10 @@ index bef527f4677df09b87d8da49b5d779133a9f0d89..97a8f0c399975ee55aa6098e60d4ec4b
  
          profiler.popPush("connection");
 diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
-index 7ce6a4588e61d10214d29aa6a03ff060a50be23b..ba7894cce76ead632003429bbaa9ba8731f92eed 100644
+index c342ecb9a73de71c1c8ec2406215382d9ca9e057..b9465092d2c7bb6d1b7f3a4c83c9755f879cd979 100644
 --- a/net/minecraft/server/level/ServerChunkCache.java
 +++ b/net/minecraft/server/level/ServerChunkCache.java
-@@ -178,6 +178,54 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -179,6 +179,54 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
          final int size = entityTickingChunks.size();
  
          java.util.Objects.checkFromToIndex(0, size, raw.length);
@@ -205,7 +205,7 @@ index 7ce6a4588e61d10214d29aa6a03ff060a50be23b..ba7894cce76ead632003429bbaa9ba87
          for (int i = 0; i < size; ++i) {
              world.tickChunk(raw[i], randomTickSpeed);
  
-@@ -187,6 +235,8 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -188,6 +236,8 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
                  continue;
              }
          }
@@ -215,10 +215,10 @@ index 7ce6a4588e61d10214d29aa6a03ff060a50be23b..ba7894cce76ead632003429bbaa9ba87
      // Paper end - chunk tick iteration optimisations
  
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index 903b075d3e76bf22970422626b91260edb7e3a8d..3eb0804b4b81bbb89949ddd4b887d68c9447d5c7 100644
+index 1260b0ac279467e4dbf15c01d5f6215849b68cc5..d08c7a74f75e69ed067cfe069379af72b17dc33f 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
-@@ -937,40 +937,9 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -934,40 +934,9 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
                  loomDiagnostics.record(LoomTickSectionDiagnostics.ENTITY_ACTIVATION, now - loomEntitySectionStart);
                  loomEntitySectionStart = now;
              }
@@ -262,7 +262,7 @@ index 903b075d3e76bf22970422626b91260edb7e3a8d..3eb0804b4b81bbb89949ddd4b887d68c
              profiler.popPush("blockEntities");
              final long loomBlockEntitiesStart = loomDiagnostics == null ? 0L : System.nanoTime();
              this.tickBlockEntities();
-@@ -1085,7 +1054,11 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1084,7 +1053,11 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
      private void optimiseRandomTick(final LevelChunk chunk, final int tickSpeed) {
          final LevelChunkSection[] sections = chunk.getSections();
          final int minSection = ca.spottedleaf.moonrise.common.util.WorldUtil.getMinSection((ServerLevel)(Object)this);
@@ -275,7 +275,7 @@ index 903b075d3e76bf22970422626b91260edb7e3a8d..3eb0804b4b81bbb89949ddd4b887d68c
          final boolean doubleTickFluids = !ca.spottedleaf.moonrise.common.PlatformHooks.get().configFixMC224294();
  
          final ChunkPos cpos = chunk.getPos();
-@@ -1132,7 +1105,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1131,7 +1104,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
      // Paper end - optimise random ticking
  
      public void tickChunk(final LevelChunk chunk, final int tickSpeed) {
@@ -284,7 +284,7 @@ index 903b075d3e76bf22970422626b91260edb7e3a8d..3eb0804b4b81bbb89949ddd4b887d68c
          ChunkPos chunkPos = chunk.getPos();
          int minX = chunkPos.getMinBlockX();
          int minZ = chunkPos.getMinBlockZ();
-@@ -1505,6 +1478,115 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1504,6 +1477,115 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
      }
      // Paper end - log detailed entity tick information
  
@@ -400,7 +400,7 @@ index 903b075d3e76bf22970422626b91260edb7e3a8d..3eb0804b4b81bbb89949ddd4b887d68c
      public void tickNonPassenger(final Entity entity) {
          // Paper start - log detailed entity tick information
          ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(entity, "Cannot tick an entity off-main");
-@@ -1702,6 +1784,11 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1701,6 +1783,11 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
  
      @Override
      public boolean addFreshEntity(final Entity entity, final org.bukkit.event.entity.CreatureSpawnEvent.@Nullable SpawnReason reason) {
@@ -412,7 +412,7 @@ index 903b075d3e76bf22970422626b91260edb7e3a8d..3eb0804b4b81bbb89949ddd4b887d68c
          return this.addEntity(entity, reason);
          // CraftBukkit end
      }
-@@ -2621,18 +2708,14 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -2615,18 +2702,14 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
  
          for (ServerLevel otherLevel : this.getServer().getAllLevels()) {
              if (otherLevel != this) {
@@ -1267,10 +1267,10 @@ index 745f26d36a30a9f570bc989b97002c2723db4ba8..1c698d2d2cb9f2693876839b5a2fd0b1
  
      public static <T, U> BiPredicate<T, U> rememberPositives(final int invocations, final BiPredicate<T, U> predicate) {
 diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
-index 18208c62e2beb68af12e0ca50368fb0cf0060735..66aff157c552db2d633b3f6857f4da83435cd587 100644
+index 748087fefbe7128aec5f950f98f9fee1673c72d0..2bb6fb4e6ecf708ad8aaf7605d85b1dd7ae8b22d 100644
 --- a/net/minecraft/world/level/Level.java
 +++ b/net/minecraft/world/level/Level.java
-@@ -1047,6 +1047,11 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -1034,6 +1034,11 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
  
      @Override
      public boolean setBlock(final BlockPos pos, final BlockState blockState, final @Block.UpdateFlags int updateFlags, final int updateLimit) {
@@ -1282,7 +1282,7 @@ index 18208c62e2beb68af12e0ca50368fb0cf0060735..66aff157c552db2d633b3f6857f4da83
          // CraftBukkit start - tree generation
          if (this.captureTreeGeneration) {
              // Paper start - Protect Bedrock and End Portal/Frames from being destroyed
-@@ -1310,10 +1315,70 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -1304,10 +1309,70 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
              return Blocks.VOID_AIR.defaultBlockState();
          }
  
@@ -1353,7 +1353,7 @@ index 18208c62e2beb68af12e0ca50368fb0cf0060735..66aff157c552db2d633b3f6857f4da83
      @Override
      public FluidState getFluidState(final BlockPos pos) {
          if (!this.isInValidBounds(pos)) {
-@@ -1529,7 +1594,12 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -1533,7 +1598,12 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
              entity.discard(org.bukkit.event.entity.EntityRemoveEvent.Cause.DISCARD);
              // Paper end - Prevent block entity and entity crashes
          }
@@ -1368,7 +1368,7 @@ index 18208c62e2beb68af12e0ca50368fb0cf0060735..66aff157c552db2d633b3f6857f4da83
  
      // Paper start - Option to prevent armor stands from doing entity lookups
 diff --git a/net/minecraft/world/scores/Scoreboard.java b/net/minecraft/world/scores/Scoreboard.java
-index 85202868f1ba79e788e468f7cceba9bf1c3bb0ef..852fda7132d94000a991011da864e20dc2602f7e 100644
+index 6a04a0a7f658b23c970c6d6660fdd9aaf9b76ed8..e35366bb71b8a220398807509cd6cc9e53befa58 100644
 --- a/net/minecraft/world/scores/Scoreboard.java
 +++ b/net/minecraft/world/scores/Scoreboard.java
 @@ -351,6 +351,23 @@ public class Scoreboard {
@@ -1396,10 +1396,10 @@ index 85202868f1ba79e788e468f7cceba9bf1c3bb0ef..852fda7132d94000a991011da864e20d
          if (!(entity instanceof Player) && !entity.isAlive()) {
              this.resetAllPlayerScores(entity);
 diff --git a/net/minecraft/world/ticks/LevelTicks.java b/net/minecraft/world/ticks/LevelTicks.java
-index d5e6f38a3cfab247acea785c4e34b6fddad3fd09..da1d73394343fdad8819aa7443b17acdb70b6402 100644
+index f32be8bda6f1d979f8193598e05dfabf282a5428..2a930d4bcd203c65f67372adae2179f24035f45d 100644
 --- a/net/minecraft/world/ticks/LevelTicks.java
 +++ b/net/minecraft/world/ticks/LevelTicks.java
-@@ -77,6 +77,11 @@ public class LevelTicks<T> implements LevelTickAccess<T> {
+@@ -78,6 +78,11 @@ public class LevelTicks<T> implements LevelTickAccess<T> {
  
      @Override
      public void schedule(final ScheduledTick<T> tick) {

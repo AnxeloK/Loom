@@ -5,10 +5,10 @@ Subject: [PATCH] Publish plugin enabled state across owners
 
 
 diff --git a/src/main/java/org/bukkit/plugin/java/JavaPlugin.java b/src/main/java/org/bukkit/plugin/java/JavaPlugin.java
-index 0f3d3b757fbb034519be7ecf0f4ed18297a0c443..0645ca447d56f58e97370497027dfe9e4f72994e 100644
+index 3349fef57897e0edb7a12408cc0283a1b776576f..7d05482c979701b586146aaa93c4fc77cb27eba5 100644
 --- a/src/main/java/org/bukkit/plugin/java/JavaPlugin.java
 +++ b/src/main/java/org/bukkit/plugin/java/JavaPlugin.java
-@@ -41,7 +41,7 @@ import org.jspecify.annotations.Nullable;
+@@ -42,7 +42,7 @@ import org.jspecify.annotations.Nullable;
   */
  @NullMarked
  public abstract class JavaPlugin extends PluginBase {

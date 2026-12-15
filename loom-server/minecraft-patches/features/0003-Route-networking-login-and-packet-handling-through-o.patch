@@ -43,7 +43,7 @@ index 66d6af2833d76af28fbeb2ce70c194a559572460..7a260cf3b908b1752031d2feb35d9b95
  
              for (KeepAliveResponse response : this.responses) {
 diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
-index 936200d7620e1fe83eb45ddbcff86b6b6ecaab8f..fcbea1eaa028fb77a67154d0ffa0afb0719343da 100644
+index 7eab7415ef613bb1863a43f343a594f1d5f73f6a..f9bba69fedf6e5931f36074a23b413755f359d4b 100644
 --- a/net/minecraft/network/Connection.java
 +++ b/net/minecraft/network/Connection.java
 @@ -42,6 +42,7 @@ import net.minecraft.network.protocol.handshake.ServerHandshakePacketListener;
@@ -62,7 +62,7 @@ index 936200d7620e1fe83eb45ddbcff86b6b6ecaab8f..fcbea1eaa028fb77a67154d0ffa0afb0
      public static final Marker ROOT_MARKER = MarkerFactory.getMarker("NETWORK");
      public static final Marker PACKET_MARKER = Util.make(MarkerFactory.getMarker("NETWORK_PACKETS"), m -> m.add(ROOT_MARKER));
      public static final Marker PACKET_RECEIVED_MARKER = Util.make(MarkerFactory.getMarker("PACKET_RECEIVED"), m -> m.add(PACKET_MARKER));
-@@ -121,6 +123,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -122,6 +124,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
      public java.util.@Nullable Optional<net.minecraft.network.chat.Component> legacySavedLoginEventResultOverride; // Paper - playerloginevent
      public boolean handledLegacyLoginEvent; // Paper - playerloginevent
      public net.minecraft.server.level.@Nullable ServerPlayer savedPlayerForLegacyEvents; // Paper - playerloginevent & PlayerSpawnLocationEvent
@@ -70,7 +70,7 @@ index 936200d7620e1fe83eb45ddbcff86b6b6ecaab8f..fcbea1eaa028fb77a67154d0ffa0afb0
      public org.bukkit.event.player.PlayerResourcePackStatusEvent.@Nullable Status resourcePackStatus; // Paper
      // Paper start - Optimize network
      public boolean isPending = true;
-@@ -515,6 +518,15 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -480,6 +483,15 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          if (listener != null) {
              future = flush ? this.channel.writeAndFlush(packet) : this.channel.write(packet); // Paper - Optimize network
              future.addListener(listener);
@@ -86,7 +86,7 @@ index 936200d7620e1fe83eb45ddbcff86b6b6ecaab8f..fcbea1eaa028fb77a67154d0ffa0afb0
          } else if (flush) {
              future = this.channel.writeAndFlush(packet, this.channel.voidPromise()); // Paper - Optimize network
          } else {
-@@ -605,23 +617,59 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -570,23 +582,59 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
      private static final int MAX_PER_TICK = io.papermc.paper.configuration.GlobalConfiguration.get().misc.maxJoinsPerTick; // Paper - Buffer joins to world
      private static int joinAttemptsThisTick; // Paper - Buffer joins to world
      private static int currTick; // Paper - Buffer joins to world
@@ -143,16 +143,16 @@ index 936200d7620e1fe83eb45ddbcff86b6b6ecaab8f..fcbea1eaa028fb77a67154d0ffa0afb0
 +            if (!(listener instanceof net.minecraft.server.network.ServerLoginPacketListenerImpl loginPacketListener)
                  || loginPacketListener.state != net.minecraft.server.network.ServerLoginPacketListenerImpl.State.VERIFYING
                  || Connection.joinAttemptsThisTick++ < MAX_PER_TICK) {
-             // Paper start - detailed watchdog information
--            net.minecraft.network.PacketProcessor.packetProcessing.push(this.packetListener);
-+            net.minecraft.network.PacketProcessor.packetProcessing.push(listener);
-             try {
--            tickable.tick();
-+            tickListenerInOwnerContext(listener, tickable);
-             } finally {
-                 net.minecraft.network.PacketProcessor.packetProcessing.pop();
-             } // Paper end - detailed watchdog information
-@@ -629,7 +677,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+                 // Paper start - detailed watchdog information
+-                net.minecraft.network.PacketProcessor.packetProcessing.push(this.packetListener);
++                net.minecraft.network.PacketProcessor.packetProcessing.push(listener);
+                 try {
+-                    tickable.tick();
++                    tickListenerInOwnerContext(listener, tickable);
+                 } finally {
+                     net.minecraft.network.PacketProcessor.packetProcessing.pop();
+                 } // Paper end - detailed watchdog information
+@@ -594,7 +642,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          }
  
          if (!this.isConnected() && !this.disconnectionHandled) {
@@ -161,7 +161,7 @@ index 936200d7620e1fe83eb45ddbcff86b6b6ecaab8f..fcbea1eaa028fb77a67154d0ffa0afb0
          }
  
          if (this.channel != null) {
-@@ -715,7 +763,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -692,7 +740,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
                  } catch (ChannelException var3) {
                  }
  
@@ -170,7 +170,7 @@ index 936200d7620e1fe83eb45ddbcff86b6b6ecaab8f..fcbea1eaa028fb77a67154d0ffa0afb0
                  Connection.configureSerialization(pipeline, PacketFlow.CLIENTBOUND, false, connection.bandwidthDebugMonitor);
                  connection.configurePacketHandler(pipeline);
              }
-@@ -910,6 +958,12 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -919,6 +967,12 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          }
      }
  
@@ -184,7 +184,7 @@ index 936200d7620e1fe83eb45ddbcff86b6b6ecaab8f..fcbea1eaa028fb77a67154d0ffa0afb0
          return this.averageReceivedPackets;
      }
 diff --git a/net/minecraft/network/PacketProcessor.java b/net/minecraft/network/PacketProcessor.java
-index 408cb996fc8ff77785da8919f19baff2cf4bd789..f2fb701db8c171e1639c53d437f18c9104dfe07b 100644
+index b39ed51f68907a6ff0f547e4b833265a63773090..58c0ee111fe196813394567a332723d58376f4f1 100644
 --- a/net/minecraft/network/PacketProcessor.java
 +++ b/net/minecraft/network/PacketProcessor.java
 @@ -35,8 +35,8 @@ public class PacketProcessor implements AutoCloseable {
@@ -197,7 +197,7 @@ index 408cb996fc8ff77785da8919f19baff2cf4bd789..f2fb701db8c171e1639c53d437f18c91
 +        return net.minecraft.server.threading.runtime.OwnerDomainExecutor.canRunSynchronousCallbacks();
      }
  
-     public <T extends PacketListener> void scheduleIfPossible(final T listener, final Packet<T> packet) {
+     public <T extends PacketListener & PacketProcessor.Handler> void scheduleIfPossible(final T listener, final Packet<? super T> packet) {
 @@ -65,6 +65,10 @@ public class PacketProcessor implements AutoCloseable {
          }
      }
@@ -209,7 +209,7 @@ index 408cb996fc8ff77785da8919f19baff2cf4bd789..f2fb701db8c171e1639c53d437f18c91
      @Override
      public void close() {
          this.closed = true;
-@@ -86,25 +90,58 @@ public class PacketProcessor implements AutoCloseable {
+@@ -86,6 +90,36 @@ public class PacketProcessor implements AutoCloseable {
  
          return listeners;
      }
@@ -245,7 +245,8 @@ index 408cb996fc8ff77785da8919f19baff2cf4bd789..f2fb701db8c171e1639c53d437f18c91
 +
      // Paper end - detailed watchdog information
  
-     private record ListenerAndPacket<T extends PacketListener>(T listener, Packet<T> packet) {
+     public interface Handler {
+@@ -96,19 +130,22 @@ public class PacketProcessor implements AutoCloseable {
          public void handle() {
              packetProcessing.push(this.listener); // Paper - detailed watchdog information
              try { // Paper - detailed watchdog information
@@ -254,7 +255,7 @@ index 408cb996fc8ff77785da8919f19baff2cf4bd789..f2fb701db8c171e1639c53d437f18c91
 -                    this.packet.handle(this.listener);
 -                } catch (Exception e) {
 -                    if (e instanceof ReportedException re && re.getCause() instanceof OutOfMemoryError) {
--                        throw PacketUtils.makeReportedException(e, this.packet, this.listener);
+-                        throw PacketUtils.makeReportedException(e, (Packet<? extends T>)this.packet, this.listener);
 +            runListenerInOwnerContext(this.listener, () -> {
 +                if (this.listener instanceof net.minecraft.server.network.ServerCommonPacketListenerImpl serverCommonPacketListener && serverCommonPacketListener.processedDisconnect) return; // Paper - Don't handle sync packets for kicked players
 +                if (this.listener.shouldHandleMessage(this.packet)) {
@@ -262,7 +263,7 @@ index 408cb996fc8ff77785da8919f19baff2cf4bd789..f2fb701db8c171e1639c53d437f18c91
 +                        this.packet.handle(this.listener);
 +                    } catch (Exception e) {
 +                        if (e instanceof ReportedException re && re.getCause() instanceof OutOfMemoryError) {
-+                            throw PacketUtils.makeReportedException(e, this.packet, this.listener);
++                            throw PacketUtils.makeReportedException(e, (Packet<? extends T>)this.packet, this.listener);
 +                        }
 +
 +                        this.listener.onPacketError(this.packet, e);
@@ -303,13 +304,13 @@ index cf02121b48890c3c50b35c7f95c6dbd1ba1fdfe3..e832a506de4a64dc37eb68b4f4326383
                      future.channel().writeAndFlush(newPacket, future.channel().voidPromise());
                  } else {
 diff --git a/net/minecraft/network/protocol/PacketUtils.java b/net/minecraft/network/protocol/PacketUtils.java
-index 144c18c08bf8f03d907b97f968aa171a9fbf997f..2757948dc4ddd040c812e7aabacc43a49430329c 100644
+index cd7cf1af6be62c6f15bd404722b0ea9b3b203f5d..6c7ec4b4252e49df6ed246fa44ca790f9fd0b5ad 100644
 --- a/net/minecraft/network/protocol/PacketUtils.java
 +++ b/net/minecraft/network/protocol/PacketUtils.java
 @@ -19,7 +19,7 @@ public class PacketUtils {
-     }
- 
-     public static <T extends PacketListener> void ensureRunningOnSameThread(final Packet<T> packet, final T listener, final PacketProcessor packetProcessor) throws RunningOnDifferentThreadException {
+     public static <T extends PacketListener & PacketProcessor.Handler> void ensureRunningOnSameThread(
+         final Packet<? super T> packet, final T listener, final PacketProcessor packetProcessor
+     ) throws RunningOnDifferentThreadException {
 -        if (!packetProcessor.isSameThread()) {
 +        if (!packetProcessor.canHandleInline()) {
              packetProcessor.scheduleIfPossible(listener, packet);
@@ -350,18 +351,18 @@ index 4264e149ff49e18cb8c1080b9959960a5f823b26..08f963ba1ffe5597d0552042b4646f15
  
      @Override
 diff --git a/net/minecraft/server/network/ServerCommandSuggestionsProvider.java b/net/minecraft/server/network/ServerCommandSuggestionsProvider.java
-index 52cb9e845bd18a27cbafd432e5339cf3929b1fc7..9f6968a1c779b16175209c2dfc9a15c1f246c482 100644
+index 5505186fa512d2823432a0a80daa6b4c708d0e03..cfffd40ed952cf130a96e97fe64b74c21f9e4a9c 100644
 --- a/net/minecraft/server/network/ServerCommandSuggestionsProvider.java
 +++ b/net/minecraft/server/network/ServerCommandSuggestionsProvider.java
-@@ -10,6 +10,7 @@ import java.util.concurrent.atomic.AtomicReference;
- import net.minecraft.commands.CommandSourceStack;
+@@ -9,6 +9,7 @@ import net.minecraft.commands.ServerPlayerSuggestionContext;
+ import net.minecraft.commands.SuggestionBox;
  import net.minecraft.server.MinecraftServer;
  import net.minecraft.server.level.ServerPlayer;
 +import net.minecraft.server.threading.runtime.OwnerDomainExecutor;
  import org.jspecify.annotations.Nullable;
  import org.slf4j.Logger;
  
-@@ -28,7 +29,9 @@ public class ServerCommandSuggestionsProvider {
+@@ -27,7 +28,9 @@ public class ServerCommandSuggestionsProvider {
      public void tick() {
          if (this.player.tickCount % 1 == 0) {
              this.hasBudget = true;
@@ -372,7 +373,7 @@ index 52cb9e845bd18a27cbafd432e5339cf3929b1fc7..9f6968a1c779b16175209c2dfc9a15c1
          }
      }
  
-@@ -78,8 +81,9 @@ public class ServerCommandSuggestionsProvider {
+@@ -77,8 +80,9 @@ public class ServerCommandSuggestionsProvider {
      }
  
      private void trySchedule() {
@@ -385,18 +386,18 @@ index 52cb9e845bd18a27cbafd432e5339cf3929b1fc7..9f6968a1c779b16175209c2dfc9a15c1
      }
  
 diff --git a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
-index 5dbb2849f32ac3418f8fdf76c04022d7e9dc165b..2f53471af0337c5735ec56d8324b00f36f9fbcec 100644
+index dd221b50663c49967a4f902482f0f170e057bd17..1b537d2b6aa1c7a52e152d422038ff7ffb8712c4 100644
 --- a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
-@@ -49,6 +49,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
-     private volatile boolean suspendFlushingOnServerThread = false;
+@@ -58,6 +58,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+     private final ClientDebugInfo debugInfo;
      // CraftBukkit start
      public final org.bukkit.craftbukkit.CraftServer cserver;
 +    public boolean processedDisconnect;
      // CraftBukkit end
      public final java.util.Map<java.util.UUID, net.kyori.adventure.resource.ResourcePackCallback> packCallbacks = new java.util.concurrent.ConcurrentHashMap<>(); // Paper - adventure resource pack callbacks
      private static final long KEEPALIVE_LIMIT = Long.getLong("paper.playerconnection.keepalive", 30) * 1000; // Paper - provide property to set keepalive limit
-@@ -101,18 +102,18 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+@@ -110,18 +111,18 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
  
      @Override
      public void handleKeepAlive(final ServerboundKeepAlivePacket packet) {
@@ -422,7 +423,7 @@ index 5dbb2849f32ac3418f8fdf76c04022d7e9dc165b..2f53471af0337c5735ec56d8324b00f3
              return;
          }
  
-@@ -120,18 +121,33 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+@@ -129,18 +130,33 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
              io.papermc.paper.util.KeepAlive.PendingKeepAlive ka = itr.next();
              if (ka.challengeId() == packet.getId()) {
                  itr.remove();
@@ -461,7 +462,7 @@ index 5dbb2849f32ac3418f8fdf76c04022d7e9dc165b..2f53471af0337c5735ec56d8324b00f3
      @Override
      public void handlePong(final ServerboundPongPacket serverboundPongPacket) {
      }
-@@ -257,7 +273,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+@@ -278,7 +294,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
          Profiler.get().push("keepAlive");
          long now = Util.getMillis();
          // Paper start - improve keepalives
@@ -470,7 +471,7 @@ index 5dbb2849f32ac3418f8fdf76c04022d7e9dc165b..2f53471af0337c5735ec56d8324b00f3
              long currTime = System.nanoTime();
  
              if ((currTime - this.keepAlive.lastKeepAliveTx) >= java.util.concurrent.TimeUnit.SECONDS.toNanos(1L)) {
-@@ -306,7 +322,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+@@ -327,7 +343,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
  
      public void send(final Packet<?> packet, final @Nullable ChannelFutureListener listener) {
          // CraftBukkit start
@@ -479,7 +480,7 @@ index 5dbb2849f32ac3418f8fdf76c04022d7e9dc165b..2f53471af0337c5735ec56d8324b00f3
              return;
          } else if (packet instanceof net.minecraft.network.protocol.game.ClientboundSetDefaultSpawnPositionPacket defaultSpawnPositionPacket && this instanceof ServerGamePacketListenerImpl serverGamePacketListener) {
              serverGamePacketListener.player.compassTarget = org.bukkit.craftbukkit.util.CraftLocation.toBukkit(defaultSpawnPositionPacket.respawnData().pos(), serverGamePacketListener.getPlayer().level());
-@@ -316,7 +332,8 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+@@ -337,7 +353,8 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
              this.close();
          }
  
@@ -489,7 +490,7 @@ index 5dbb2849f32ac3418f8fdf76c04022d7e9dc165b..2f53471af0337c5735ec56d8324b00f3
  
          try {
              this.connection.send(packet, listener, flush);
-@@ -341,27 +358,15 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+@@ -362,27 +379,15 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
  
      public void disconnect(final DisconnectionDetails details) {
          // CraftBukkit start - fire PlayerKickEvent
@@ -524,7 +525,7 @@ index 5dbb2849f32ac3418f8fdf76c04022d7e9dc165b..2f53471af0337c5735ec56d8324b00f3
              return;
          }
  
-@@ -389,7 +394,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+@@ -410,7 +415,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
              }
  
              reason = io.papermc.paper.adventure.PaperAdventure.asVanilla(event.reason());
@@ -533,7 +534,7 @@ index 5dbb2849f32ac3418f8fdf76c04022d7e9dc165b..2f53471af0337c5735ec56d8324b00f3
              serverGamePacketListener.player.quitReason = org.bukkit.event.player.PlayerQuitEvent.QuitReason.KICKED; // Paper - Add API for quit reason
              // Log kick to console *after* event was processed.
              switch (cause) {
-@@ -407,9 +412,15 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+@@ -428,9 +433,15 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
      }
  
      private void disconnect0(final DisconnectionDetails details) {
@@ -549,10 +550,10 @@ index 5dbb2849f32ac3418f8fdf76c04022d7e9dc165b..2f53471af0337c5735ec56d8324b00f3
 +        ); // Paper
      }
  
-     // Paper start - add proper async disconnect
-@@ -455,7 +466,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+     public void disconnectForShutdown() {
+@@ -491,7 +502,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
              this.transferred,
-             this.clientBrand,
+             this.debugInfo,
              this.pluginMessagerChannels,
 -            this.keepAlive.copyForListenerHandoff()
 +            this.keepAlive
@@ -560,10 +561,10 @@ index 5dbb2849f32ac3418f8fdf76c04022d7e9dc165b..2f53471af0337c5735ec56d8324b00f3
          // Paper end - listener handoff should reset pending keepalive expectations
      }
 diff --git a/net/minecraft/server/network/ServerConfigurationPacketListenerImpl.java b/net/minecraft/server/network/ServerConfigurationPacketListenerImpl.java
-index 6baa9d2a8af7901d47964e6d7ad53ea7963ceeef..61cff06881fb0214af5fe24103f5e3c1093a1f62 100644
+index 9c9666a6fb8aca2cdd1791c929104a3efefb564f..4d6f4ed7c1ec0848b7d09c0cdd9b00e4d62ba4f7 100644
 --- a/net/minecraft/server/network/ServerConfigurationPacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerConfigurationPacketListenerImpl.java
-@@ -271,15 +271,16 @@ public class ServerConfigurationPacketListenerImpl extends ServerCommonPacketLis
+@@ -272,15 +272,16 @@ public class ServerConfigurationPacketListenerImpl extends ServerCommonPacketLis
      // Paper start
      @Override
      public void disconnectAsync(final net.minecraft.network.DisconnectionDetails disconnectionInfo) {
@@ -585,7 +586,7 @@ index 6baa9d2a8af7901d47964e6d7ad53ea7963ceeef..61cff06881fb0214af5fe24103f5e3c1
  
      @Override
 diff --git a/net/minecraft/server/network/ServerConnectionListener.java b/net/minecraft/server/network/ServerConnectionListener.java
-index 2f3b58491ef7be8cd2e081f2c44869cd1e50e6a6..c6ddb7f47d5003a0a782b1d4edf0dd48ce270121 100644
+index 4334279a9323c544b245eddca4e50507d937a212..edde2e5d137cf4239f382ae631e4def0df1c1601 100644
 --- a/net/minecraft/server/network/ServerConnectionListener.java
 +++ b/net/minecraft/server/network/ServerConnectionListener.java
 @@ -39,6 +39,7 @@ import net.minecraft.network.chat.Component;
@@ -610,7 +611,7 @@ index 2f3b58491ef7be8cd2e081f2c44869cd1e50e6a6..c6ddb7f47d5003a0a782b1d4edf0dd48
      public void startTcpServerListener(final @Nullable InetAddress address, final int port) throws IOException {
          // Paper start - Unix domain socket support
          this.startTcpServerListener(new java.net.InetSocketAddress(address, port));
-@@ -88,8 +96,8 @@ public class ServerConnectionListener {
+@@ -89,8 +97,8 @@ public class ServerConnectionListener {
                                      } catch (ChannelException var5) {
                                      }
  
@@ -618,19 +619,19 @@ index 2f3b58491ef7be8cd2e081f2c44869cd1e50e6a6..c6ddb7f47d5003a0a782b1d4edf0dd48
 -                                    ChannelPipeline pipeline = channel.pipeline().addLast(HandlerNames.TIMEOUT, new ReadTimeoutHandler(30));
 +                                    configureFlushConsolidation(channel.pipeline()); // Loom - batch region-generated writes on the event loop
 +                                    ChannelPipeline pipeline = channel.pipeline().addLast(HandlerNames.TIMEOUT, new ReadTimeoutHandler(Connection.READ_TIMEOUT_SECONDS));
-                                     if (ServerConnectionListener.this.server.repliesToStatus()) {
-                                         pipeline.addLast(HandlerNames.LEGACY_QUERY, new LegacyQueryHandler(ServerConnectionListener.this.getServer()));
-                                     }
-@@ -246,7 +254,7 @@ public class ServerConnectionListener {
+                                     int rateLimitPacketsPerSecond = ServerConnectionListener.this.server.getRateLimitPacketsPerSecond();
+                                     Connection connection = rateLimitPacketsPerSecond > 0
+                                         ? new RateKickingConnection(rateLimitPacketsPerSecond)
+@@ -249,7 +257,7 @@ public class ServerConnectionListener {
              this.addPendingConnections();
              // Spigot start
              // This prevents players from 'gaming' the server, and strategically relogging to increase their position in the tick order
--            if (org.spigotmc.SpigotConfig.playerShuffle > 0 && MinecraftServer.currentTick % org.spigotmc.SpigotConfig.playerShuffle == 0) {
-+            if (org.spigotmc.SpigotConfig.playerShuffle > 0 && DomainClock.currentServerTick(this.server) % org.spigotmc.SpigotConfig.playerShuffle == 0) {
+-            if (io.papermc.paper.configuration.GlobalConfiguration.get().players.connectionShuffleInterval > 0 && MinecraftServer.currentTick % io.papermc.paper.configuration.GlobalConfiguration.get().players.connectionShuffleInterval == 0) {
++            if (io.papermc.paper.configuration.GlobalConfiguration.get().players.connectionShuffleInterval > 0 && DomainClock.currentServerTick(this.server) % io.papermc.paper.configuration.GlobalConfiguration.get().players.connectionShuffleInterval == 0) {
                  Collections.shuffle(this.connections);
              }
              // Spigot end
-@@ -256,13 +264,6 @@ public class ServerConnectionListener {
+@@ -259,13 +267,6 @@ public class ServerConnectionListener {
                  Connection connection = iterator.next();
                  if (!connection.isConnecting()) {
                      if (connection.isConnected()) {
@@ -644,7 +645,7 @@ index 2f3b58491ef7be8cd2e081f2c44869cd1e50e6a6..c6ddb7f47d5003a0a782b1d4edf0dd48
                          try {
                              connection.tick();
                          } catch (Exception e) {
-@@ -278,7 +279,7 @@ public class ServerConnectionListener {
+@@ -281,7 +282,7 @@ public class ServerConnectionListener {
                      } else {
                          if (connection.preparing) continue; // Spigot - Fix a race condition where a Connection could be unregistered just before connection
                          iterator.remove();
@@ -654,7 +655,7 @@ index 2f3b58491ef7be8cd2e081f2c44869cd1e50e6a6..c6ddb7f47d5003a0a782b1d4edf0dd48
                  }
              }
 diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-index ee52233d15df9de9f5a0a85dcac7f7f38f8c004d..a558f54bc3e6d855db4162e6a7a64f3f3f2689b5 100644
+index 55b100b172f4860755197f3d3f0ebc5227c301fc..c40e0f59e5c11ad4cf07bf28a85b359bacdba7b6 100644
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 @@ -149,6 +149,7 @@ import net.minecraft.server.level.ServerLevel;
@@ -665,7 +666,7 @@ index ee52233d15df9de9f5a0a85dcac7f7f38f8c004d..a558f54bc3e6d855db4162e6a7a64f3f
  import net.minecraft.util.FutureChain;
  import net.minecraft.util.Mth;
  import net.minecraft.util.Prediction;
-@@ -305,10 +306,10 @@ public class ServerGamePacketListenerImpl
+@@ -307,10 +308,10 @@ public class ServerGamePacketListenerImpl
      private boolean receivedMovementThisTick;
      private boolean receivedPositionThisTick;
      // CraftBukkit start - add fields
@@ -679,7 +680,7 @@ index ee52233d15df9de9f5a0a85dcac7f7f38f8c004d..a558f54bc3e6d855db4162e6a7a64f3f
      private int dropCount = 0;
  
      private boolean hasMoved = false;
-@@ -344,7 +345,7 @@ public class ServerGamePacketListenerImpl
+@@ -346,7 +347,7 @@ public class ServerGamePacketListenerImpl
          this.chunkSender = new PlayerChunkSender(connection.isMemoryConnection());
          this.player = player;
          player.connection = this;
@@ -688,7 +689,7 @@ index ee52233d15df9de9f5a0a85dcac7f7f38f8c004d..a558f54bc3e6d855db4162e6a7a64f3f
          this.signedMessageDecoder = SignedMessageChain.Decoder.unsigned(player.getUUID(), server::enforceSecureProfile);
          this.chatMessageChain = new FutureChain(server.chatExecutor); // CraftBukkit - async chat
          this.commandSuggestionsProvider = new ServerCommandSuggestionsProvider(player);
-@@ -366,6 +367,7 @@ public class ServerGamePacketListenerImpl
+@@ -368,6 +369,7 @@ public class ServerGamePacketListenerImpl
  
      @Override
      public void tick() {
@@ -696,7 +697,7 @@ index ee52233d15df9de9f5a0a85dcac7f7f38f8c004d..a558f54bc3e6d855db4162e6a7a64f3f
          if (this.ackBlockChangesUpTo > -1) {
              this.send(new ClientboundBlockChangedAckPacket(this.ackBlockChangesUpTo));
              this.ackBlockChangesUpTo = -1;
-@@ -918,7 +920,7 @@ public class ServerGamePacketListenerImpl
+@@ -921,7 +923,7 @@ public class ServerGamePacketListenerImpl
                      builder.suggest(completion.suggestion(), PaperAdventure.asVanilla(completion.tooltip()));
                  }
              }
@@ -705,7 +706,7 @@ index ee52233d15df9de9f5a0a85dcac7f7f38f8c004d..a558f54bc3e6d855db4162e6a7a64f3f
              com.destroystokyo.paper.event.brigadier.AsyncPlayerSendSuggestionsEvent suggestEvent = new com.destroystokyo.paper.event.brigadier.AsyncPlayerSendSuggestionsEvent(this.getCraftPlayer(), suggestions, packet.command());
              if (suggestEvent.callEvent() && !suggestEvent.getSuggestions().isEmpty()) { // prevents [<args>] from showing for plugins with nothing more to offer
                  this.connection.send(new ClientboundCommandSuggestionsPacket(
-@@ -1345,7 +1347,7 @@ public class ServerGamePacketListenerImpl
+@@ -1348,7 +1350,7 @@ public class ServerGamePacketListenerImpl
      public void handleEditBook(final ServerboundEditBookPacket packet) {
          // Paper start - Book size limits
          final io.papermc.paper.configuration.type.number.IntOr.Disabled pageMax = io.papermc.paper.configuration.GlobalConfiguration.get().itemValidation.bookSize.pageMax;
@@ -714,7 +715,7 @@ index ee52233d15df9de9f5a0a85dcac7f7f38f8c004d..a558f54bc3e6d855db4162e6a7a64f3f
              final List<String> pageList = packet.pages();
              long byteTotal = 0;
              final int maxBookPageSize = pageMax.intValue();
-@@ -1382,11 +1384,12 @@ public class ServerGamePacketListenerImpl
+@@ -1385,11 +1387,12 @@ public class ServerGamePacketListenerImpl
          }
          // Paper end - Book size limits
          // CraftBukkit start
@@ -729,7 +730,7 @@ index ee52233d15df9de9f5a0a85dcac7f7f38f8c004d..a558f54bc3e6d855db4162e6a7a64f3f
          // CraftBukkit end
          int slot = packet.slot();
          if (Inventory.isHotbarSlot(slot) || slot == 40) {
-@@ -1482,6 +1485,10 @@ public class ServerGamePacketListenerImpl
+@@ -1485,6 +1488,10 @@ public class ServerGamePacketListenerImpl
                  this.receivedPositionThisTick = true;
              }
  
@@ -740,7 +741,7 @@ index ee52233d15df9de9f5a0a85dcac7f7f38f8c004d..a558f54bc3e6d855db4162e6a7a64f3f
              if (!this.player.wonGame && !this.player.isImmobile()) { // CraftBukkit
                  if (this.tickCount == 0) {
                      this.resetPosition();
-@@ -1956,7 +1963,7 @@ public class ServerGamePacketListenerImpl
+@@ -1954,7 +1961,7 @@ public class ServerGamePacketListenerImpl
      }
  
      public void internalTeleport(PositionMoveRotation destination, Set<Relative> relatives) {
@@ -749,7 +750,7 @@ index ee52233d15df9de9f5a0a85dcac7f7f38f8c004d..a558f54bc3e6d855db4162e6a7a64f3f
          // Paper start - Prevent teleporting dead entities
          if (this.player.isRemoved()) {
              LOGGER.info("Attempt to teleport removed player {} restricted", this.player.getScoreboardName());
-@@ -1978,6 +1985,7 @@ public class ServerGamePacketListenerImpl
+@@ -1976,6 +1983,7 @@ public class ServerGamePacketListenerImpl
              this.awaitingTeleport = 0;
          }
  
@@ -757,7 +758,7 @@ index ee52233d15df9de9f5a0a85dcac7f7f38f8c004d..a558f54bc3e6d855db4162e6a7a64f3f
          this.player.teleportSetPosition(destination, relatives);
          this.awaitingPositionFromClient = this.player.position();
          // CraftBukkit start - update last location
-@@ -1990,6 +1998,44 @@ public class ServerGamePacketListenerImpl
+@@ -1988,6 +1996,44 @@ public class ServerGamePacketListenerImpl
          this.send(ClientboundPlayerPositionPacket.of(this.awaitingTeleport, destination, relatives));
      }
  
@@ -802,7 +803,7 @@ index ee52233d15df9de9f5a0a85dcac7f7f38f8c004d..a558f54bc3e6d855db4162e6a7a64f3f
      @Override
      public void handlePlayerAction(final ServerboundPlayerActionPacket packet) {
          PacketUtils.ensureRunningOnSameThread(packet, this, this.player.level());
-@@ -2046,9 +2092,10 @@ public class ServerGamePacketListenerImpl
+@@ -2042,9 +2088,10 @@ public class ServerGamePacketListenerImpl
                      if (!this.player.isSpectator()) {
                          // limit how quickly items can be dropped
                          // If the ticks aren't the same then the count starts from 0 and we update the lastDropTick.
@@ -815,7 +816,7 @@ index ee52233d15df9de9f5a0a85dcac7f7f38f8c004d..a558f54bc3e6d855db4162e6a7a64f3f
                          } else {
                              // Else we increment the drop count and check the amount.
                              this.dropCount++;
-@@ -2326,6 +2373,20 @@ public class ServerGamePacketListenerImpl
+@@ -2329,6 +2376,20 @@ public class ServerGamePacketListenerImpl
  
      @Override
      public void onDisconnect(final DisconnectionDetails details) {
@@ -835,8 +836,8 @@ index ee52233d15df9de9f5a0a85dcac7f7f38f8c004d..a558f54bc3e6d855db4162e6a7a64f3f
 +        // CraftBukkit end
          LOGGER.info("{} lost connection: {}", this.player.getPlainTextName(), details.reason().getString());
          // Paper start - Fix kick event leave message not being sent
-         final net.kyori.adventure.text.Component quitMessage = details.quitMessage().map(io.papermc.paper.adventure.PaperAdventure::asAdventure).orElse(null);
-@@ -2419,7 +2480,9 @@ public class ServerGamePacketListenerImpl
+         if (!this.waitingForSwitchToConfig) this.removePlayerFromWorld(details); // Paper - Don't remove player twice when disconnected during config switch
+@@ -2432,7 +2493,9 @@ public class ServerGamePacketListenerImpl
                  CompletableFuture<Component> decoratedFuture = this.server.getChatDecorator().decorate(this.player, null, signedMessage.decoratedContent()); // Paper - Adventure
  
                  this.chatMessageChain.append(CompletableFuture.allOf(filteredFuture, decoratedFuture), ($) -> { // Paper - Adventure
@@ -847,7 +848,7 @@ index ee52233d15df9de9f5a0a85dcac7f7f38f8c004d..a558f54bc3e6d855db4162e6a7a64f3f
                      this.broadcastChatMessage(filteredMessage);
                  });
              }, false); // CraftBukkit - async chat
-@@ -2591,7 +2654,12 @@ public class ServerGamePacketListenerImpl
+@@ -2603,7 +2666,12 @@ public class ServerGamePacketListenerImpl
              this.player.resetLastActionTime();
              // CraftBukkit start
              if (sync) {
@@ -861,7 +862,7 @@ index ee52233d15df9de9f5a0a85dcac7f7f38f8c004d..a558f54bc3e6d855db4162e6a7a64f3f
              } else {
                  chatHandler.run();
              }
-@@ -2635,8 +2703,8 @@ public class ServerGamePacketListenerImpl
+@@ -2647,8 +2715,8 @@ public class ServerGamePacketListenerImpl
              // Do nothing, this is coming from a plugin
              // Paper start
          } else {
@@ -872,7 +873,7 @@ index ee52233d15df9de9f5a0a85dcac7f7f38f8c004d..a558f54bc3e6d855db4162e6a7a64f3f
              }
              new io.papermc.paper.adventure.ChatProcessor(this.server, this.player, original, async).process();
              // Paper end
-@@ -2655,7 +2723,11 @@ public class ServerGamePacketListenerImpl
+@@ -2667,7 +2735,11 @@ public class ServerGamePacketListenerImpl
          This method should ONLY be used if you need to execute a command WITHOUT
          an actual player's input.
          */
@@ -885,7 +886,7 @@ index ee52233d15df9de9f5a0a85dcac7f7f38f8c004d..a558f54bc3e6d855db4162e6a7a64f3f
          // Paper end
      }
      // CraftBukkit end
-@@ -2672,7 +2744,10 @@ public class ServerGamePacketListenerImpl
+@@ -2684,7 +2756,10 @@ public class ServerGamePacketListenerImpl
              LOGGER.warn("{} tried to send an empty message", this.player.getScoreboardName());
          } else if (this.getCraftPlayer().isConversing()) {
              final String conversationInput = rawMessage;
@@ -897,7 +898,7 @@ index ee52233d15df9de9f5a0a85dcac7f7f38f8c004d..a558f54bc3e6d855db4162e6a7a64f3f
          } else if (this.player.getChatVisibility() == ChatVisiblity.SYSTEM) { // Re-add "Command Only" flag check
              this.send(new ClientboundSystemChatPacket(Component.translatable("chat.cannotSend").withStyle(ChatFormatting.RED), false));
          } else {
-@@ -3444,7 +3519,7 @@ public class ServerGamePacketListenerImpl
+@@ -3456,7 +3531,7 @@ public class ServerGamePacketListenerImpl
      @Override
      public void handlePlaceRecipe(final ServerboundPlaceRecipePacket packet) {
          // Paper start - auto recipe limit
@@ -906,7 +907,7 @@ index ee52233d15df9de9f5a0a85dcac7f7f38f8c004d..a558f54bc3e6d855db4162e6a7a64f3f
              if (!this.recipeSpamPackets.isIncrementAndUnderThreshold()) {
                  this.disconnectAsync(net.minecraft.network.chat.Component.translatable("disconnect.spam"), org.bukkit.event.player.PlayerKickEvent.Cause.SPAM); // Paper - kick event cause // Paper - add proper async disconnect
                  return;
-@@ -3687,7 +3762,7 @@ public class ServerGamePacketListenerImpl
+@@ -3699,7 +3774,7 @@ public class ServerGamePacketListenerImpl
      @Override
      public void handleChangeGameMode(final ServerboundChangeGameModePacket packet) {
          PacketUtils.ensureRunningOnSameThread(packet, this, this.player.level());
@@ -915,7 +916,7 @@ index ee52233d15df9de9f5a0a85dcac7f7f38f8c004d..a558f54bc3e6d855db4162e6a7a64f3f
              LOGGER.warn(
                  "Player {} tried to change game mode to {} without required permissions",
                  this.player.getGameProfile().name(),
-@@ -3873,23 +3948,26 @@ public class ServerGamePacketListenerImpl
+@@ -3886,23 +3961,26 @@ public class ServerGamePacketListenerImpl
  
      @Override
      public void disconnectAsync(final net.minecraft.network.DisconnectionDetails disconnectionInfo) {
@@ -951,10 +952,10 @@ index ee52233d15df9de9f5a0a85dcac7f7f38f8c004d..a558f54bc3e6d855db4162e6a7a64f3f
  
      @Override
 diff --git a/net/minecraft/server/network/ServerLoginPacketListenerImpl.java b/net/minecraft/server/network/ServerLoginPacketListenerImpl.java
-index a1855a257c3ac801bbd371ca4508af755550d737..933257e344ecd00edae2dc72717b67ad671572d2 100644
+index aea174f624b80b8a6f9b9176204ade78d0138adc..1417032ce8fbc3cbf6ef24ad444a404e76004507 100644
 --- a/net/minecraft/server/network/ServerLoginPacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerLoginPacketListenerImpl.java
-@@ -47,15 +47,17 @@ import org.slf4j.Logger;
+@@ -52,7 +52,6 @@ import org.slf4j.Logger;
  
  // CraftBukkit start
  import org.bukkit.craftbukkit.entity.CraftPlayer;
@@ -962,29 +963,28 @@ index a1855a257c3ac801bbd371ca4508af755550d737..933257e344ecd00edae2dc72717b67ad
  import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
  import org.bukkit.event.player.PlayerPreLoginEvent;
  
- public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener, TickablePacketListener {
+@@ -60,7 +59,10 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
      private static final AtomicInteger UNIQUE_THREAD_ID = new AtomicInteger(0);
      private static final Logger LOGGER = LogUtils.getLogger();
--    private static final java.util.concurrent.ExecutorService authenticatorPool = java.util.concurrent.Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("User Authenticator #", 0).uncaughtExceptionHandler(new DefaultUncaughtExceptionHandler(LOGGER)).factory()); // Paper - Virtual authenticator threads
+     private static final java.util.concurrent.ExecutorService authenticatorPool = java.util.concurrent.Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("User Authenticator #", 0).uncaughtExceptionHandler(new DefaultUncaughtExceptionHandler(LOGGER)).factory()); // Paper - Virtual authenticator threads
 -    private static final int MAX_TICKS_BEFORE_LOGIN = 600;
-+    private static final java.util.concurrent.ExecutorService authenticatorPool = java.util.concurrent.Executors.newCachedThreadPool(new com.google.common.util.concurrent.ThreadFactoryBuilder().setNameFormat("User Authenticator #%d").setUncaughtExceptionHandler(new DefaultUncaughtExceptionHandler(LOGGER)).build()); // Paper - Cache authenticator threads
 +    private static final int MAX_TICKS_BEFORE_LOGIN = Math.max(
 +        600,
 +        Integer.getInteger("paper.playerconnection.login-timeout", Integer.getInteger("paper.playerconnection.keepalive", 30)) * 20
 +    );
-     private final byte[] challenge;
-     private final MinecraftServer server;
-     public final Connection connection;
-@@ -70,6 +72,8 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
-     private int velocityLoginMessageId = -1; // Paper - Add Velocity IP Forwarding Support
-     public java.util.@Nullable UUID requestedUuid; // Paper
-     private final io.papermc.paper.connection.PaperPlayerLoginConnection paperLoginConnection; // Paper - Config API
+     private static final String PROTOCOL_ERROR_MESSAGE = "Protocol error";
+     public static final boolean SHOULD_AUTHENTICATE = true;
+     private static final String SERVER_NAME = "server";
+@@ -80,6 +82,8 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
+     private @Nullable SessionKeyExchange sessionKeyExchange;
+     private @Nullable SessionKeys pendingSessionKeys;
+     private StreamCryptoUtils.@Nullable IVPair pendingIvSeeds;
 +    private volatile boolean disconnecting = false; // Paper - Fix disconnect still ticking login
 +    private java.util.concurrent.@Nullable CompletableFuture<PlayerList.PreparedPlayerProgress> preparedProgress;
  
-     public ServerLoginPacketListenerImpl(final MinecraftServer minecraftserver, final Connection connection, final boolean transferred) {
-         this.server = minecraftserver;
-@@ -82,6 +86,7 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
+     public ServerLoginPacketListenerImpl(final MinecraftServer server, final Connection connection, final boolean transferred) {
+         this.server = server;
+@@ -95,6 +99,7 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
  
      @Override
      public void tick() {
@@ -992,7 +992,7 @@ index a1855a257c3ac801bbd371ca4508af755550d737..933257e344ecd00edae2dc72717b67ad
          // Paper start - login cookie API
          // Don't block the connection
          if (this.paperLoginConnection.isAwaitingCookies()) {
-@@ -104,8 +109,8 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
+@@ -117,8 +122,8 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
      }
      public void tickTimeout() {
      // Paper end - login cookie API
@@ -1003,7 +1003,7 @@ index a1855a257c3ac801bbd371ca4508af755550d737..933257e344ecd00edae2dc72717b67ad
          }
      }
  
-@@ -121,22 +126,12 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
+@@ -134,22 +139,12 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
          return this.connection.isConnected();
      }
  
@@ -1011,7 +1011,7 @@ index a1855a257c3ac801bbd371ca4508af755550d737..933257e344ecd00edae2dc72717b67ad
 -    public void disconnectAsync(Component reason) {
 -        try {
 -            LOGGER.info("Disconnecting {}: {}", this.getUserName(), reason.getString());
--            this.connection.send(new ClientboundLoginDisconnectPacket(reason), PacketSendListener.thenRun(() -> this.connection.disconnect(reason)));
+-            this.connection.send(new ClientboundLoginDisconnectPacket(reason), net.minecraft.network.PacketSendListener.thenRun(() -> this.connection.disconnect(reason)));
 -            this.connection.handleConnectionDisconnectOnNextTick = true;
 -        } catch (Exception var3) {
 -            LOGGER.error("Error whilst disconnecting player", (Throwable)var3);
@@ -1027,7 +1027,7 @@ index a1855a257c3ac801bbd371ca4508af755550d737..933257e344ecd00edae2dc72717b67ad
          } catch (Exception e) {
              LOGGER.error("Error whilst disconnecting player", e);
          }
-@@ -186,20 +181,32 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
+@@ -205,20 +200,32 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
                      return;
                  }
                  // Paper end - Add Velocity IP Forwarding Support
@@ -1036,11 +1036,11 @@ index a1855a257c3ac801bbd371ca4508af755550d737..933257e344ecd00edae2dc72717b67ad
 +                // Paper start - Cache authenticator threads
                  authenticatorPool.execute(() -> {
                      try {
-                         GameProfile gameprofile = ServerLoginPacketListenerImpl.this.createOfflineProfile(ServerLoginPacketListenerImpl.this.requestedUsername); // Spigot
+                         GameProfile gameprofile = ServerLoginPacketListenerImpl.this.createOfflineProfile(this.requestedUsername);
  
 -                        gameprofile = ServerLoginPacketListenerImpl.this.callPlayerPreLoginEvents(gameprofile); // Paper - Add more fields to AsyncPlayerPreLoginEvent
 -                        ServerLoginPacketListenerImpl.LOGGER.info("UUID of player {} is {}", gameprofile.name(), gameprofile.id());
--                        ServerLoginPacketListenerImpl.this.startClientVerification(gameprofile);
+-                        this.startOfflineClientVerification(gameprofile);
 +                        ServerLoginPacketListenerImpl.this.callPlayerPreLoginEvents(gameprofile) // Paper - Add more fields to AsyncPlayerPreLoginEvent
 +                            .whenComplete((completedProfile, throwable) -> {
 +                                if (throwable != null) {
@@ -1052,7 +1052,7 @@ index a1855a257c3ac801bbd371ca4508af755550d737..933257e344ecd00edae2dc72717b67ad
 +                                    return;
 +                                }
 +                                ServerLoginPacketListenerImpl.LOGGER.info("UUID of player {} is {}", completedProfile.name(), completedProfile.id());
-+                                ServerLoginPacketListenerImpl.this.startClientVerification(completedProfile);
++                                ServerLoginPacketListenerImpl.this.startOfflineClientVerification(completedProfile);
 +                            });
                      } catch (Exception ex) {
                          ServerLoginPacketListenerImpl.this.disconnect("Failed to verify username!");
@@ -1065,7 +1065,7 @@ index a1855a257c3ac801bbd371ca4508af755550d737..933257e344ecd00edae2dc72717b67ad
              }
          }
      }
-@@ -211,9 +218,23 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
+@@ -230,9 +237,23 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
  
      private void verifyLoginAndFinishConnectionSetup(final GameProfile profile) {
          PlayerList playerList = this.server.getPlayerList();
@@ -1088,10 +1088,10 @@ index a1855a257c3ac801bbd371ca4508af755550d737..933257e344ecd00edae2dc72717b67ad
 -            this.disconnectAsync(error); // Paper
 +            this.disconnect(error);
          } else {
-             if (this.server.getCompressionThreshold() >= 0 && !this.connection.isMemoryConnection()) {
-                 // Paper start - Keep compression packet write and setup in the same Netty task
-@@ -261,7 +282,7 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
-             throw new IllegalStateException("Protocol error", e);
+             if (this.requestedCompressionThreshold.isPresent()) {
+                 this.connection.send(new ClientboundSetupCompressionPacket(this.requestedCompressionThreshold.getAsInt()));
+@@ -281,7 +302,7 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
+             this.sessionKeyExchange = null;
          }
  
 -        // Paper start - Virtual authenticator threads
@@ -1099,7 +1099,7 @@ index a1855a257c3ac801bbd371ca4508af755550d737..933257e344ecd00edae2dc72717b67ad
          authenticatorPool.execute(new Runnable() {
              @Override
              public void run() {
-@@ -278,11 +299,21 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
+@@ -296,11 +317,21 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
                          if (!ServerLoginPacketListenerImpl.this.connection.isConnected()) {
                              return;
                          }
@@ -1107,12 +1107,12 @@ index a1855a257c3ac801bbd371ca4508af755550d737..933257e344ecd00edae2dc72717b67ad
 -                        // CraftBukkit end
 -                        ServerLoginPacketListenerImpl.LOGGER.info("UUID of player {} is {}", profile.name(), profile.id());
 -                        ServerLoginPacketListenerImpl.this.serverActivityMonitor.reportLoginActivity();
--                        ServerLoginPacketListenerImpl.this.startClientVerification(profile);
+-                        ServerLoginPacketListenerImpl.this.applyConnectionEncryption(profile, sessionKeys);
 +                        ServerLoginPacketListenerImpl.this.callPlayerPreLoginEvents(profile) // Paper - Add more fields to AsyncPlayerPreLoginEvent
 +                            .whenComplete((completedProfile, throwable) -> {
 +                                if (throwable != null) {
 +                                    ServerLoginPacketListenerImpl.this.disconnect("Failed to verify username!");
-+                                    ServerLoginPacketListenerImpl.LOGGER.warn("Exception verifying {}", name, throwable);
++                                    ServerLoginPacketListenerImpl.LOGGER.warn("Exception verifying {}", clientName, throwable);
 +                                    return;
 +                                }
 +                                if (!ServerLoginPacketListenerImpl.this.connection.isConnected() || ServerLoginPacketListenerImpl.this.disconnecting) {
@@ -1121,12 +1121,12 @@ index a1855a257c3ac801bbd371ca4508af755550d737..933257e344ecd00edae2dc72717b67ad
 +                                // CraftBukkit end
 +                                ServerLoginPacketListenerImpl.LOGGER.info("UUID of player {} is {}", completedProfile.name(), completedProfile.id());
 +                                ServerLoginPacketListenerImpl.this.serverActivityMonitor.reportLoginActivity();
-+                                ServerLoginPacketListenerImpl.this.startClientVerification(completedProfile);
++                                ServerLoginPacketListenerImpl.this.applyConnectionEncryption(completedProfile, sessionKeys);
 +                            });
                      } else if (ServerLoginPacketListenerImpl.this.server.isSingleplayer()) {
                          ServerLoginPacketListenerImpl.LOGGER.warn("Failed to verify username but will let them in anyway!");
-                         ServerLoginPacketListenerImpl.this.startClientVerification(ServerLoginPacketListenerImpl.this.createOfflineProfile(name)); // Spigot
-@@ -313,57 +344,66 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
+                         ServerLoginPacketListenerImpl.this.applyConnectionEncryption(ServerLoginPacketListenerImpl.this.createOfflineProfile(clientName), sessionKeys); // Spigot
+@@ -331,57 +362,66 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
                      : null;
              }
          });
@@ -1148,7 +1148,7 @@ index a1855a257c3ac801bbd371ca4508af755550d737..933257e344ecd00edae2dc72717b67ad
 -        final org.bukkit.craftbukkit.CraftServer server = ServerLoginPacketListenerImpl.this.server.server;
 -
 -        // Paper start - Add more fields to AsyncPlayerPreLoginEvent
--        final InetAddress rawAddress = ((InetSocketAddress) this.connection.channel.remoteAddress()).getAddress();
+-        final java.net.SocketAddress rawAddress = this.connection.channel.remoteAddress();
 -        com.destroystokyo.paper.profile.PlayerProfile profile = com.destroystokyo.paper.profile.CraftPlayerProfile.asBukkitCopy(gameprofile); // Paper - setPlayerProfileAPI
 -        AsyncPlayerPreLoginEvent asyncEvent = new AsyncPlayerPreLoginEvent(playerName, address, rawAddress, uniqueId, this.transferred, profile, this.connection.hostname, this.paperLoginConnection); // Paper
 -        server.getPluginManager().callEvent(asyncEvent);
@@ -1182,7 +1182,7 @@ index a1855a257c3ac801bbd371ca4508af755550d737..933257e344ecd00edae2dc72717b67ad
 +            final org.bukkit.craftbukkit.CraftServer server = ServerLoginPacketListenerImpl.this.server.server;
 +
 +            // Paper start - Add more fields to AsyncPlayerPreLoginEvent
-+            final InetAddress rawAddress = ((InetSocketAddress) this.connection.channel.remoteAddress()).getAddress();
++            final java.net.SocketAddress rawAddress = this.connection.channel.remoteAddress();
 +            com.destroystokyo.paper.profile.PlayerProfile profile = com.destroystokyo.paper.profile.CraftPlayerProfile.asBukkitCopy(gameprofile); // Paper - setPlayerProfileAPI
 +            AsyncPlayerPreLoginEvent asyncEvent = new AsyncPlayerPreLoginEvent(playerName, address, rawAddress, uniqueId, this.transferred, profile, this.connection.hostname, this.paperLoginConnection); // Paper
 +            server.getPluginManager().callEvent(asyncEvent);
@@ -1234,29 +1234,29 @@ index a1855a257c3ac801bbd371ca4508af755550d737..933257e344ecd00edae2dc72717b67ad
      }
      // CraftBukkit end
  
-@@ -412,9 +452,19 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
+@@ -468,9 +508,19 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
              // Proceed with login
              authenticatorPool.execute(() -> {
                  try {
--                    final GameProfile gameprofile = this.callPlayerPreLoginEvents(this.authenticatedProfile);
+-                    final GameProfile gameprofile = this.callPlayerPreLoginEvents(this.resolvedUserProfile);
 -                    ServerLoginPacketListenerImpl.LOGGER.info("UUID of player {} is {}", gameprofile.name(), gameprofile.id());
--                    ServerLoginPacketListenerImpl.this.startClientVerification(gameprofile);
-+                    this.callPlayerPreLoginEvents(this.authenticatedProfile)
+-                    ServerLoginPacketListenerImpl.this.startOfflineClientVerification(gameprofile);
++                    this.callPlayerPreLoginEvents(this.resolvedUserProfile)
 +                        .whenComplete((gameprofile, throwable) -> {
 +                            if (throwable != null) {
 +                                disconnect("Failed to verify username!");
-+                                server.server.getLogger().log(java.util.logging.Level.WARNING, "Exception verifying " + this.authenticatedProfile.name(), throwable);
++                                server.server.getLogger().log(java.util.logging.Level.WARNING, "Exception verifying " + this.resolvedUserProfile.name(), throwable);
 +                                return;
 +                            }
 +                            if (!ServerLoginPacketListenerImpl.this.connection.isConnected() || ServerLoginPacketListenerImpl.this.disconnecting) {
 +                                return;
 +                            }
 +                            ServerLoginPacketListenerImpl.LOGGER.info("UUID of player {} is {}", gameprofile.name(), gameprofile.id());
-+                            ServerLoginPacketListenerImpl.this.startClientVerification(gameprofile);
++                            ServerLoginPacketListenerImpl.this.startOfflineClientVerification(gameprofile);
 +                        });
                  } catch (Exception ex) {
                      disconnect("Failed to verify username!");
-                     server.server.getLogger().log(java.util.logging.Level.WARNING, "Exception verifying " + this.authenticatedProfile.name(), ex);
+                     server.server.getLogger().log(java.util.logging.Level.WARNING, "Exception verifying " + this.resolvedUserProfile.name(), ex);
 diff --git a/net/minecraft/server/network/TextFilter.java b/net/minecraft/server/network/TextFilter.java
 index b696220de3b74fbc277d7152b38b84c5a973ec40..6bdfc6fa06fe90da7bc556fdb203af7404440f7d 100644
 --- a/net/minecraft/server/network/TextFilter.java
@@ -1305,18 +1305,18 @@ index f6601bc30fa37a309923ea9883b04233f83b2c0b..38690e87424cd427543f770d8937fef3
                      this.spawnLevel = ((org.bukkit.craftbukkit.CraftWorld) location.getWorld()).getHandle();
                      this.spawnPosition = CompletableFuture.completedFuture(spawnPosition);
 diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
-index a7f589970a04e520eb5cbe6dfeb333bc9cd479a8..710119a91a9e64956b2a1580b65c40304e7afd25 100644
+index 8a6e3dee078ec943ec191ef6b0a4ceaafc3a24e9..aa75b2aa4fda9a1862893d18b9430e9cdd231042 100644
 --- a/net/minecraft/server/players/PlayerList.java
 +++ b/net/minecraft/server/players/PlayerList.java
-@@ -73,6 +73,7 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
+@@ -73,6 +73,7 @@ import net.minecraft.server.network.CommonListenerCookie;
+ import net.minecraft.server.network.ServerGamePacketListenerImpl;
  import net.minecraft.server.notifications.NotificationService;
  import net.minecraft.server.permissions.LevelBasedPermissionSet;
- import net.minecraft.server.permissions.PermissionLevel;
 +import net.minecraft.server.threading.runtime.DomainClock;
  import net.minecraft.sounds.SoundEvents;
  import net.minecraft.sounds.SoundSource;
  import net.minecraft.stats.ServerStatsCounter;
-@@ -157,6 +158,44 @@ public abstract class PlayerList {
+@@ -156,6 +157,44 @@ public abstract class PlayerList {
  
      abstract public void loadAndSaveFiles(); // Paper - fix converting txt to json file; moved from DedicatedPlayerList constructor
  
@@ -1361,7 +1361,7 @@ index a7f589970a04e520eb5cbe6dfeb333bc9cd479a8..710119a91a9e64956b2a1580b65c4030
      public void placeNewPlayer(final Connection connection, final ServerPlayer player, final CommonListenerCookie cookie) {
          player.isRealPlayer = true; // Paper
          player.loginTime = System.currentTimeMillis(); // Paper - Replace OfflinePlayer#getLastPlayed
-@@ -217,7 +256,8 @@ public abstract class PlayerList {
+@@ -216,7 +255,8 @@ public abstract class PlayerList {
          // CraftBukkit start
          component.withStyle(ChatFormatting.YELLOW);
          Component joinMessage = component; // Paper - Adventure
@@ -1371,7 +1371,7 @@ index a7f589970a04e520eb5cbe6dfeb333bc9cd479a8..710119a91a9e64956b2a1580b65c4030
          ServerStatus status = this.server.getStatus();
          if (status != null && !cookie.transferred()) {
              player.sendServerStatus(status);
-@@ -230,8 +270,8 @@ public abstract class PlayerList {
+@@ -229,8 +269,8 @@ public abstract class PlayerList {
          // this.broadcastAll(ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(List.of(player))); // CraftBukkit - replaced with loop below
          // Paper start - Fire PlayerJoinEvent when Player is actually ready; correctly register player BEFORE PlayerJoinEvent, so the entity is valid and doesn't require tick delay hacks
          player.suppressTrackerForLogin = true;
@@ -1382,7 +1382,7 @@ index a7f589970a04e520eb5cbe6dfeb333bc9cd479a8..710119a91a9e64956b2a1580b65c4030
          this.server.getCustomBossEvents().onPlayerConnect(player); // see commented out section below serverLevel.addPlayerJoin(player);
          // Paper end - Fire PlayerJoinEvent when Player is actually ready
          player.initInventoryMenu();
-@@ -288,7 +328,7 @@ public abstract class PlayerList {
+@@ -287,7 +327,7 @@ public abstract class PlayerList {
          // Paper end - Use single player info update packet on join
          player.sentListPacket = true;
          player.suppressTrackerForLogin = false; // Paper - Fire PlayerJoinEvent when Player is actually ready
@@ -1391,7 +1391,7 @@ index a7f589970a04e520eb5cbe6dfeb333bc9cd479a8..710119a91a9e64956b2a1580b65c4030
          // CraftBukkit end
  
          //player.refreshEntityData(player); // CraftBukkit - BungeeCord#2321, send complete data to self on spawn // Paper - THIS IS NOT NEEDED ANYMORE
-@@ -297,7 +337,8 @@ public abstract class PlayerList {
+@@ -296,7 +336,8 @@ public abstract class PlayerList {
  
          // CraftBukkit start - Only add if the player wasn't moved in the event
          if (player.level() == level && !level.players().contains(player)) {
@@ -1401,7 +1401,7 @@ index a7f589970a04e520eb5cbe6dfeb333bc9cd479a8..710119a91a9e64956b2a1580b65c4030
              this.server.getCustomBossEvents().onPlayerConnect(player);
          }
  
-@@ -417,7 +458,7 @@ public abstract class PlayerList {
+@@ -416,7 +457,7 @@ public abstract class PlayerList {
  
      protected void save(final ServerPlayer player) {
          if (!player.getBukkitEntity().isPersistent()) return; // CraftBukkit
@@ -1410,7 +1410,7 @@ index a7f589970a04e520eb5cbe6dfeb333bc9cd479a8..710119a91a9e64956b2a1580b65c4030
          this.playerIo.save(player);
          ServerStatsCounter stats = player.getStats(); // CraftBukkit
          if (stats != null) {
-@@ -448,6 +489,20 @@ public abstract class PlayerList {
+@@ -447,6 +488,20 @@ public abstract class PlayerList {
          this.cserver.getPluginManager().callEvent(playerQuitEvent);
          player.getBukkitEntity().disconnect();
  
@@ -1431,7 +1431,7 @@ index a7f589970a04e520eb5cbe6dfeb333bc9cd479a8..710119a91a9e64956b2a1580b65c4030
          // CraftBukkit end
  
          // Paper start - Configurable player collision; Remove from collideRule team if needed
-@@ -497,7 +552,7 @@ public abstract class PlayerList {
+@@ -496,7 +551,7 @@ public abstract class PlayerList {
              // Paper end - Allow using old ender pearl behavior
          }
  
@@ -1440,7 +1440,7 @@ index a7f589970a04e520eb5cbe6dfeb333bc9cd479a8..710119a91a9e64956b2a1580b65c4030
          player.retireScheduler(); // Paper - Folia schedulers
          player.getAdvancements().clearTriggers();
          this.players.remove(player);
-@@ -606,7 +661,7 @@ public abstract class PlayerList {
+@@ -605,7 +660,7 @@ public abstract class PlayerList {
          // Paper end - respawn event
          this.players.remove(serverPlayer);
          this.playersByName.remove(serverPlayer.getScoreboardName().toLowerCase(java.util.Locale.ROOT)); // Paper

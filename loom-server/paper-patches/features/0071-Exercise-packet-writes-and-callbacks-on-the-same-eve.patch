@@ -1,0 +1,169 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 23:39:38 +0200
+Subject: [PATCH] Exercise packet writes and callbacks on the same event loop
+
+
+diff --git a/src/test/java/net/minecraft/network/OrderedPacketWriteTest.java b/src/test/java/net/minecraft/network/OrderedPacketWriteTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..19a5acd5177a3915589db0e2f8c4091921fd2485
+--- /dev/null
++++ b/src/test/java/net/minecraft/network/OrderedPacketWriteTest.java
+@@ -0,0 +1,157 @@
++package net.minecraft.network;
++
++import io.netty.channel.ChannelHandlerContext;
++import io.netty.channel.ChannelOutboundHandlerAdapter;
++import io.netty.channel.ChannelPromise;
++import io.netty.channel.embedded.EmbeddedChannel;
++import io.papermc.paper.util.MCUtil;
++import java.util.ArrayList;
++import java.util.List;
++import net.minecraft.network.protocol.Packet;
++import net.minecraft.network.protocol.PacketFlow;
++import net.minecraft.network.protocol.common.ClientboundKeepAlivePacket;
++import org.bukkit.support.environment.Normal;
++import org.jspecify.annotations.NullMarked;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertNull;
++import static org.junit.jupiter.api.Assertions.assertSame;
++import static org.junit.jupiter.api.Assertions.assertThrows;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.mockStatic;
++import static org.mockito.Mockito.verify;
++import static org.mockito.Mockito.when;
++
++@Normal
++@NullMarked
++class OrderedPacketWriteTest {
++    @Test
++    void callbackFollowsSubmissionInOneTaskEvenWithoutAFlush() {
++        try (Fixture f = new Fixture(new Connection(PacketFlow.SERVERBOUND))) {
++            final Packet<?> first = new ClientboundKeepAlivePacket(1);
++            final Packet<?> second = new ClientboundKeepAlivePacket(2);
++            f.connection.sendPacketAndScheduleNettyTask(first, false, () -> f.order.add("after"));
++            f.channel.eventLoop().execute(() -> f.order.add("next task"));
++            assertTrue(f.order.isEmpty());
++            assertEquals(1, f.connection.getLoomPendingEventLoopWrites());
++
++            f.drain();
++            assertEquals(List.of(first, "after", "next task"), f.order);
++            assertNull(f.channel.readOutbound());
++            assertEquals(0, f.connection.getLoomPendingEventLoopWrites());
++
++            f.connection.sendPacketAndScheduleNettyTask(second, true, null);
++            f.drain();
++            assertSame(first, f.channel.readOutbound());
++            assertSame(second, f.channel.readOutbound());
++            assertNull(f.channel.readOutbound());
++        }
++    }
++
++    @Test
++    void orderedWriteWaitsBehindAnUnreadyPacketAcrossActivation() {
++        final Connection connection = new Connection(PacketFlow.SERVERBOUND);
++        final Packet<?> first = mock(Packet.class);
++        connection.send(first);
++        try (Fixture f = new Fixture(connection); var thread = mockStatic(MCUtil.class)) {
++            thread.when(MCUtil::isMainThread).thenReturn(true);
++            final Packet<?> second = new ClientboundKeepAlivePacket(2);
++            connection.sendPacketAndScheduleNettyTask(second, true, () -> f.order.add("after"));
++            f.drain();
++            assertTrue(f.order.isEmpty());
++            assertEquals(0, connection.getLoomPendingEventLoopWrites());
++
++            when(first.isReady()).thenReturn(true);
++            connection.runOnceConnected(ignored -> { });
++            f.drain();
++            assertEquals(List.of(first, second, "after"), f.order);
++            assertSame(first, f.channel.readOutbound());
++            assertSame(second, f.channel.readOutbound());
++            assertNull(f.channel.readOutbound());
++        }
++    }
++
++    @Test
++    void clearingTheQueueFinishesAnUnreadyPacketAndDropsItsCallback() {
++        try (Fixture f = new Fixture(new Connection(PacketFlow.SERVERBOUND)); var thread = mockStatic(MCUtil.class)) {
++            thread.when(MCUtil::isMainThread).thenReturn(true);
++            final Packet<?> packet = mock(Packet.class);
++            when(packet.hasFinishListener()).thenReturn(true);
++            f.connection.sendPacketAndScheduleNettyTask(packet, true, () -> f.order.add("after"));
++            f.connection.clearPacketQueue();
++            when(packet.isReady()).thenReturn(true);
++            f.connection.runOnceConnected(ignored -> { });
++            f.drain();
++            verify(packet).onPacketDispatchFinish(null, null);
++            assertTrue(f.order.isEmpty());
++            assertEquals(0, f.connection.getLoomPendingEventLoopWrites());
++        }
++    }
++
++    @Test
++    void closeCancelsAnAlreadyScheduledWriteAndRejectsLateSubmissions() {
++        try (Fixture f = new Fixture(new Connection(PacketFlow.SERVERBOUND))) {
++            final Packet<?> packet = new ClientboundKeepAlivePacket(1);
++            f.connection.sendPacketAndScheduleNettyTask(packet, true, () -> f.order.add("early"));
++            f.channel.pipeline().close();
++            f.channel.runPendingTasks();
++            f.connection.sendPacketAndScheduleNettyTask(packet, true, () -> f.order.add("late"));
++            f.channel.runPendingTasks();
++            f.channel.checkException();
++            assertTrue(f.order.isEmpty());
++            assertNull(f.channel.readOutbound());
++            assertEquals(0, f.connection.getLoomPendingEventLoopWrites());
++        }
++    }
++
++    @Test
++    void failingCallbackReleasesThePendingWriteCounter() {
++        try (Fixture f = new Fixture(new Connection(PacketFlow.SERVERBOUND))) {
++            final Packet<?> packet = new ClientboundKeepAlivePacket(1);
++            final IllegalStateException failure = new IllegalStateException("callback failure");
++            f.connection.sendPacketAndScheduleNettyTask(packet, true, () -> {
++                throw failure;
++            });
++            assertSame(failure, assertThrows(IllegalStateException.class, f::drain));
++            assertSame(packet, f.channel.readOutbound());
++            assertEquals(0, f.connection.getLoomPendingEventLoopWrites());
++        }
++    }
++
++    private static final class Fixture implements AutoCloseable {
++        private static final Object DRAIN = new Object();
++        final Connection connection;
++        final EmbeddedChannel channel;
++        final List<Object> order = new ArrayList<>();
++
++        Fixture(final Connection connection) {
++            this.connection = connection;
++            this.channel = new EmbeddedChannel(new ChannelOutboundHandlerAdapter() {
++                @Override
++                public void write(final ChannelHandlerContext context, final Object message, final ChannelPromise promise) {
++                    if (message == DRAIN) {
++                        // Keep an outer operation active so EmbeddedChannel cannot reenter the task queue mid-write.
++                        ((EmbeddedChannel) context.channel()).runPendingTasks();
++                        promise.setSuccess();
++                    } else {
++                        Fixture.this.order.add(message);
++                        context.write(message, promise);
++                    }
++                }
++            }, connection);
++        }
++
++        void drain() {
++            final var turn = this.channel.write(DRAIN);
++            assertTrue(turn.isSuccess(), () -> String.valueOf(turn.cause()));
++            this.channel.checkException();
++        }
++
++        @Override
++        public void close() {
++            this.channel.finishAndReleaseAll();
++        }
++    }
++}

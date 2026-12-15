@@ -76,7 +76,7 @@ index 0000000000000000000000000000000000000000..fb6aedc1cf7e45f75a39dc3b0ad19ef2
 +    }
 +}
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index 3f936e2369f612a98b71f6e91db204bde3b65d25..ad77b3e4019a7050cc7c014a1d9c8eccdd6fb121 100644
+index 4521edd17ed73e579116d80cc8a169df11fbaf0a..5293d0396902e9259e5f8a54459ebb10c391dce1 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
 @@ -212,8 +212,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
@@ -89,13 +89,13 @@ index 3f936e2369f612a98b71f6e91db204bde3b65d25..ad77b3e4019a7050cc7c014a1d9c8ecc
      protected final Raids raids;
      private final ObjectLinkedOpenHashSet<BlockEventData> blockEvents = new ObjectLinkedOpenHashSet<>();
      private final List<BlockEventData> blockEventsToReschedule = new ArrayList<>(64);
-@@ -2154,47 +2153,15 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -2153,47 +2152,15 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
  
      @Override
      public void sendBlockUpdated(final BlockPos pos, final BlockState old, final BlockState current, final @Block.UpdateFlags int updateFlags) {
 -        if (this.isUpdatingNavigations) {
 -            String message = "recursive call to sendBlockUpdated";
--            Util.logAndPauseIfInIde("recursive call to sendBlockUpdated", new IllegalStateException("recursive call to sendBlockUpdated"));
+-            DevUtil.logAndPauseIfInIde("recursive call to sendBlockUpdated", new IllegalStateException("recursive call to sendBlockUpdated"));
 -        }
 -
          this.getChunkSource().blockChanged(pos);
@@ -142,13 +142,13 @@ index 3f936e2369f612a98b71f6e91db204bde3b65d25..ad77b3e4019a7050cc7c014a1d9c8ecc
      }
  
      @Override
-@@ -3441,14 +3408,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -3413,14 +3380,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
              }
  
              if (entity instanceof Mob mob) {
 -                if (false && ServerLevel.this.isUpdatingNavigations) { // Paper - Remove unnecessary onTrackingStart during navigation warning
 -                    String message = "onTrackingStart called during navigation iteration";
--                    Util.logAndPauseIfInIde(
+-                    DevUtil.logAndPauseIfInIde(
 -                        "onTrackingStart called during navigation iteration", new IllegalStateException("onTrackingStart called during navigation iteration")
 -                    );
 -                }
@@ -158,13 +158,13 @@ index 3f936e2369f612a98b71f6e91db204bde3b65d25..ad77b3e4019a7050cc7c014a1d9c8ecc
              }
  
              if (entity instanceof EnderDragon dragon) {
-@@ -3512,14 +3472,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -3475,14 +3435,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
              }
  
              if (entity instanceof Mob mob) {
 -                if (false && ServerLevel.this.isUpdatingNavigations) { // Paper - Remove unnecessary onTrackingStart during navigation warning
 -                    String message = "onTrackingStart called during navigation iteration";
--                    Util.logAndPauseIfInIde(
+-                    DevUtil.logAndPauseIfInIde(
 -                        "onTrackingStart called during navigation iteration", new IllegalStateException("onTrackingStart called during navigation iteration")
 -                    );
 -                }

@@ -5,19 +5,20 @@ Subject: [PATCH] Serialize world broadcast and village tracker state
 
 
 diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
-index a9b5ce0fac5df7f72c1044543952930b2c09bb61..793fbce55fb1f3a8ce5ed3928ebfc6acfa928093 100644
+index 06eef5b676bae87a017ada405e23c7335255da64..ef2e4c133d0927c01d56d0b9d57cfbd58e9fcb92 100644
 --- a/net/minecraft/server/level/ServerChunkCache.java
 +++ b/net/minecraft/server/level/ServerChunkCache.java
-@@ -23,13 +23,15 @@ import net.minecraft.core.BlockPos;
+@@ -23,6 +23,9 @@ import net.minecraft.core.BlockPos;
  import net.minecraft.core.SectionPos;
  import net.minecraft.network.protocol.Packet;
  import net.minecraft.network.protocol.game.ClientGamePacketListener;
 +import net.minecraft.server.threading.TickRegions;
 +import net.minecraft.server.threading.runtime.OwnershipRouter;
 +import net.minecraft.server.threading.runtime.ThreadedRegionsBlockingBarrier;
+ import net.minecraft.util.DevUtil;
  import net.minecraft.util.FileUtil;
  import net.minecraft.util.Util;
- import net.minecraft.util.VisibleForDebug;
+@@ -30,7 +33,6 @@ import net.minecraft.util.VisibleForDebug;
  import net.minecraft.util.profiling.Profiler;
  import net.minecraft.util.profiling.ProfilerFiller;
  import net.minecraft.util.thread.BlockableEventLoop;
@@ -25,7 +26,7 @@ index a9b5ce0fac5df7f72c1044543952930b2c09bb61..793fbce55fb1f3a8ce5ed3928ebfc6ac
  import net.minecraft.world.entity.Entity;
  import net.minecraft.world.entity.MobCategory;
  import net.minecraft.world.entity.ai.village.poi.PoiManager;
-@@ -73,7 +75,9 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -74,7 +76,9 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
      private final @Nullable ChunkStatus[] lastChunkStatus = new ChunkStatus[4];
      private final @Nullable ChunkAccess[] lastChunk = new ChunkAccess[4];
      private final List<LevelChunk> spawningChunks = new ObjectArrayList<>();
@@ -36,7 +37,7 @@ index a9b5ce0fac5df7f72c1044543952930b2c09bb61..793fbce55fb1f3a8ce5ed3928ebfc6ac
      @VisibleForDebug
      private NaturalSpawner.@Nullable SpawnState lastSpawnState;
      // Paper start
-@@ -102,7 +106,9 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -103,7 +107,9 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
  
      @Override
      public void moonrise$chunkHolderUnload(final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder chunkHolder) {
@@ -47,7 +48,7 @@ index a9b5ce0fac5df7f72c1044543952930b2c09bb61..793fbce55fb1f3a8ce5ed3928ebfc6ac
      }
  
      private ChunkAccess syncLoad(final int chunkX, final int chunkZ, final ChunkStatus toStatus) {
-@@ -711,14 +717,30 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -710,14 +716,30 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
          final long loomSectionStart = loomDiagnostics == null ? 0L : System.nanoTime();
          profiler.push("broadcast");
  
@@ -83,7 +84,7 @@ index a9b5ce0fac5df7f72c1044543952930b2c09bb61..793fbce55fb1f3a8ce5ed3928ebfc6ac
          profiler.pop();
          if (loomDiagnostics != null) {
              loomDiagnostics.record(LoomTickSectionDiagnostics.CHUNK_BROADCAST, System.nanoTime() - loomSectionStart);
-@@ -887,9 +909,20 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -886,9 +908,20 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
      public void blockChanged(final BlockPos pos) {
          int xc = SectionPos.blockToSectionCoord(pos.getX());
          int zc = SectionPos.blockToSectionCoord(pos.getZ());
@@ -106,7 +107,7 @@ index a9b5ce0fac5df7f72c1044543952930b2c09bb61..793fbce55fb1f3a8ce5ed3928ebfc6ac
          }
      }
  
-@@ -898,7 +931,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -897,7 +930,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
          this.mainThreadProcessor.execute(() -> {
              ChunkHolder chunk = this.getVisibleChunkIfPresent(pos.chunk().pack());
              if (chunk != null && chunk.sectionLightChanged(layer, pos.y())) {
@@ -115,7 +116,7 @@ index a9b5ce0fac5df7f72c1044543952930b2c09bb61..793fbce55fb1f3a8ce5ed3928ebfc6ac
              }
          });
      }
-@@ -1024,6 +1057,12 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -1023,6 +1056,12 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
  
      public void onChunkReadyToSend(final ChunkHolder chunk) {
          if (chunk.hasChangesToBroadcast()) {
@@ -129,7 +130,7 @@ index a9b5ce0fac5df7f72c1044543952930b2c09bb61..793fbce55fb1f3a8ce5ed3928ebfc6ac
          }
      }
 diff --git a/net/minecraft/world/entity/ai/village/poi/PoiManager.java b/net/minecraft/world/entity/ai/village/poi/PoiManager.java
-index 49adade0ff76c830990dc555ce83f5eacda6eb81..b2c24c1cffea5cef3988df4f8d5f19cd0aebfea5 100644
+index dd802e58f0a25ec0d801fdf3d7e322912cddd205..6311daa4d90abf3547dea1d4db956af52c20238e 100644
 --- a/net/minecraft/world/entity/ai/village/poi/PoiManager.java
 +++ b/net/minecraft/world/entity/ai/village/poi/PoiManager.java
 @@ -60,10 +60,13 @@ public class PoiManager extends SectionStorage<PoiSection, PoiSection.Packed> im
@@ -150,7 +151,7 @@ index 49adade0ff76c830990dc555ce83f5eacda6eb81..b2c24c1cffea5cef3988df4f8d5f19cd
          }
      }
  
-@@ -438,8 +441,12 @@ public class PoiManager extends SectionStorage<PoiSection, PoiSection.Packed> im
+@@ -437,8 +440,12 @@ public class PoiManager extends SectionStorage<PoiSection, PoiSection.Packed> im
  
      public int sectionsToVillage(final SectionPos sectionPos) {
          // Paper start - rewrite chunk system
@@ -165,7 +166,7 @@ index 49adade0ff76c830990dc555ce83f5eacda6eb81..b2c24c1cffea5cef3988df4f8d5f19cd
          // Paper end - rewrite chunk system
      }
  
-@@ -451,7 +458,9 @@ public class PoiManager extends SectionStorage<PoiSection, PoiSection.Packed> im
+@@ -450,7 +457,9 @@ public class PoiManager extends SectionStorage<PoiSection, PoiSection.Packed> im
  
      @Override
      public void tick(final BooleanSupplier haveTime) {

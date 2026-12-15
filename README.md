@@ -28,20 +28,15 @@ The important boundary is simple: a thread may only mutate state that it owns. L
 
 ## First checks after startup
 
-Once the server reaches `Done (...)`, check:
+Run `/loom` for current tick times, tick budget and plugin routing. Use `/loom regions` to see queues and `/loom plugins` to find where callbacks spend time. Type `/loom ` and press Tab for completions, or select a command in `/loom help`. The commands require `bukkit.command.tps`.
 
-```text
-/loom tps
-/loom compatibility
-```
-
-Then exercise the real paths your server depends on: joins, teleports, commands, inventories, plugin menus, chunk movement, deaths, and dimension changes. Inspect the logs before accepting repeated owner-domain errors, async access errors, or refusals as normal.
+Test joins, teleports, inventories, plugin menus, chunk movement, deaths and dimension changes with your plugins. Check the logs for repeated owner-domain errors, async access errors and refused operations. Use `/loom compatibility` for the detailed report.
 
 ## Documentation
 
 - [Getting started](docs/getting-started.md) explains installation and a first smoke test.
 - [Performance](docs/performance.md) explains how to profile and tune a real workload.
-- [Compatibility diagnostics](docs/compatibility-kernel.md) explains `/loom compatibility`.
+- [Compatibility diagnostics](docs/compatibility-kernel.md) covers all `/loom` views.
 - [Runtime ownership](docs/runtime-ownership-model.md) explains the safety model for contributors.
 - [Patch and release workflow](docs/patch-and-release-workflow.md) explains how the latest Minecraft line is maintained and published.
 - [FAQ](docs/faq.md) gives short operational answers.

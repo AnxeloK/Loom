@@ -62,10 +62,10 @@ index 39fd663c2e95feea4db424b48f095d5fff20e209..86ef887701c18fa863715cedc0606d5a
       * Returns the activation type for the given entity.
       *
 diff --git a/src/main/java/org/bukkit/craftbukkit/CraftWorld.java b/src/main/java/org/bukkit/craftbukkit/CraftWorld.java
-index f7ce4bf2f1eb3236bde5a91d4ada9eca2787e9d2..80385365cfca8f884d6fc8e311237ce298bc1c76 100644
+index 530e062171c4b3f67bca973ee98670c3e852d90b..17916a310b0b0fa3bb25d1240664613203dbb087 100644
 --- a/src/main/java/org/bukkit/craftbukkit/CraftWorld.java
 +++ b/src/main/java/org/bukkit/craftbukkit/CraftWorld.java
-@@ -742,30 +742,26 @@ public class CraftWorld extends CraftRegionAccessor implements World {
+@@ -740,30 +740,26 @@ public class CraftWorld extends CraftRegionAccessor implements World {
  
      @Override
      public boolean generateTree(Location loc, TreeType type, BlockChangeDelegate delegate) {
@@ -128,7 +128,7 @@ index 1dcfc5d715bb704145283c0b8eb0c58b7cef0990..8597988a9c443ed9f33e3e95bb4d16c0
              WorldGenLevel level = this.world.getHandle();
              BlockPos pos = this.getPosition();
 diff --git a/src/main/java/org/bukkit/craftbukkit/block/CraftBlock.java b/src/main/java/org/bukkit/craftbukkit/block/CraftBlock.java
-index 0ab39922e53ebeb044958f99b7f0f06391d78d31..b87443fbf20d965a406b818f5f7d60287d34d77d 100644
+index dd8a127ce7cb97c7f6aab6b9077d8d0bc03431f2..b0622f166a626fc472894d314ab75aae95c302f4 100644
 --- a/src/main/java/org/bukkit/craftbukkit/block/CraftBlock.java
 +++ b/src/main/java/org/bukkit/craftbukkit/block/CraftBlock.java
 @@ -21,7 +21,6 @@ import net.minecraft.world.level.LightLayer;
@@ -139,7 +139,7 @@ index 0ab39922e53ebeb044958f99b7f0f06391d78d31..b87443fbf20d965a406b818f5f7d6028
  import net.minecraft.world.level.block.state.BlockState;
  import net.minecraft.world.level.block.state.pattern.BlockInWorld;
  import net.minecraft.world.level.block.state.pattern.BlockPattern;
-@@ -514,49 +513,42 @@ public class CraftBlock implements Block {
+@@ -516,49 +515,42 @@ public class CraftBlock implements Block {
      public boolean applyBoneMeal(BlockFace face) {
          Direction direction = blockFaceToNotch(face);
          Preconditions.checkArgument(direction != null, face + " is not a valid cartesian face");
@@ -215,75 +215,11 @@ index 0ab39922e53ebeb044958f99b7f0f06391d78d31..b87443fbf20d965a406b818f5f7d6028
      }
  
      @Override
-diff --git a/src/main/java/org/bukkit/craftbukkit/block/CraftBlockEntityState.java b/src/main/java/org/bukkit/craftbukkit/block/CraftBlockEntityState.java
-index 1ef1943c9934400e40c3c060299c98659709a5cc..f441923163e88d58dead8b4342f7da77b042081f 100644
---- a/src/main/java/org/bukkit/craftbukkit/block/CraftBlockEntityState.java
-+++ b/src/main/java/org/bukkit/craftbukkit/block/CraftBlockEntityState.java
-@@ -34,6 +34,26 @@ public abstract class CraftBlockEntityState<T extends BlockEntity> extends Craft
-     private final T snapshot;
-     public boolean snapshotDisabled; // Paper
-     public static boolean DISABLE_SNAPSHOT = false; // Paper
-+    private static final ThreadLocal<Boolean> SCOPED_SNAPSHOT_DISABLED = new ThreadLocal<>(); // Loom - confine internal snapshot scopes
-+
-+    static @Nullable Boolean setScopedSnapshotDisabled(final boolean disabled) {
-+        final Boolean previous = SCOPED_SNAPSHOT_DISABLED.get();
-+        SCOPED_SNAPSHOT_DISABLED.set(disabled);
-+        return previous;
-+    }
-+
-+    static void restoreScopedSnapshotDisabled(final @Nullable Boolean previous) {
-+        if (previous == null) {
-+            SCOPED_SNAPSHOT_DISABLED.remove();
-+        } else {
-+            SCOPED_SNAPSHOT_DISABLED.set(previous);
-+        }
-+    }
-+
-+    private static boolean isSnapshotDisabled() {
-+        final Boolean scoped = SCOPED_SNAPSHOT_DISABLED.get();
-+        return scoped != null ? scoped : DISABLE_SNAPSHOT;
-+    }
- 
-     public CraftBlockEntityState(World world, T blockEntity) {
-         super(world, blockEntity.getBlockPos(), blockEntity.getBlockState());
-@@ -42,8 +62,9 @@ public abstract class CraftBlockEntityState<T extends BlockEntity> extends Craft
- 
-         try { // Paper - Show blockstate location if we failed to read it
-         // Paper start
--        this.snapshotDisabled = DISABLE_SNAPSHOT;
--        if (DISABLE_SNAPSHOT) {
-+        final boolean snapshotDisabled = isSnapshotDisabled(); // Loom - one consistent scoped read
-+        this.snapshotDisabled = snapshotDisabled;
-+        if (snapshotDisabled) {
-             this.snapshot = this.blockEntity;
-         } else {
-             this.snapshot = this.createSnapshot(blockEntity);
-diff --git a/src/main/java/org/bukkit/craftbukkit/block/CraftBlockStates.java b/src/main/java/org/bukkit/craftbukkit/block/CraftBlockStates.java
-index 063a4ad33d1c12ec2cc1dff5239a7bf58b92fabb..a8be5b71e10b545a63ae6307a74b9a2de707fac3 100644
---- a/src/main/java/org/bukkit/craftbukkit/block/CraftBlockStates.java
-+++ b/src/main/java/org/bukkit/craftbukkit/block/CraftBlockStates.java
-@@ -198,14 +198,13 @@ public final class CraftBlockStates {
-         BlockPos pos = craftBlock.getPosition();
-         net.minecraft.world.level.block.state.BlockState state = craftBlock.getBlockState();
-         BlockEntity blockEntity = craftBlock.getLevel().getBlockEntity(pos);
--        boolean prev = CraftBlockEntityState.DISABLE_SNAPSHOT;
--        CraftBlockEntityState.DISABLE_SNAPSHOT = !useSnapshot;
-+        final Boolean previous = CraftBlockEntityState.setScopedSnapshotDisabled(!useSnapshot);
-         try {
-             CraftBlockState blockState = CraftBlockStates.getBlockState(world, pos, state, blockEntity);
-             blockState.setWorldHandle(craftBlock.getLevel()); // Inject the block's level accessor
-             return blockState;
-         } finally {
--            CraftBlockEntityState.DISABLE_SNAPSHOT = prev;
-+            CraftBlockEntityState.restoreScopedSnapshotDisabled(previous);
-         }
-     }
- 
 diff --git a/src/main/java/org/bukkit/craftbukkit/event/CraftEventFactory.java b/src/main/java/org/bukkit/craftbukkit/event/CraftEventFactory.java
-index 52b11c40b1f89bdc6f79ac81f968af45492ad56b..1267c2dc7d730411bd5b0f53116a1400a0ce59b5 100644
+index 5144aec3fd7c93b9086d53695db7a6a7ef22559a..29402f497d0fbbb7e3024f68534a26ded7fc0721 100644
 --- a/src/main/java/org/bukkit/craftbukkit/event/CraftEventFactory.java
 +++ b/src/main/java/org/bukkit/craftbukkit/event/CraftEventFactory.java
-@@ -935,6 +935,21 @@ public class CraftEventFactory {
+@@ -943,6 +943,21 @@ public class CraftEventFactory {
      }
  
      public static BlockPos sourceBlockOverride = null; // SPIGOT-7068: Add source block override, not the most elegant way but better than passing down a BlockPos up to five methods deep.
@@ -305,7 +241,7 @@ index 52b11c40b1f89bdc6f79ac81f968af45492ad56b..1267c2dc7d730411bd5b0f53116a1400
  
      public static boolean handleBlockSpreadEvent(LevelAccessor level, BlockPos source, BlockPos target, net.minecraft.world.level.block.state.BlockState state, @net.minecraft.world.level.block.Block.UpdateFlags int flags) {
          return handleBlockSpreadEvent(level, source, target, state, flags, false);
-@@ -950,7 +965,10 @@ public class CraftEventFactory {
+@@ -958,7 +973,10 @@ public class CraftEventFactory {
          CraftBlockState snapshot = CraftBlockStates.getBlockState(level, target);
          snapshot.setBlock(state);
  
@@ -317,7 +253,7 @@ index 52b11c40b1f89bdc6f79ac81f968af45492ad56b..1267c2dc7d730411bd5b0f53116a1400
          if (event.callEvent()) {
              boolean result = snapshot.place(flags);
              return !checkSetResult || result;
-@@ -2345,7 +2363,7 @@ public class CraftEventFactory {
+@@ -2420,7 +2438,7 @@ public class CraftEventFactory {
  
      }
  
@@ -326,7 +262,7 @@ index 52b11c40b1f89bdc6f79ac81f968af45492ad56b..1267c2dc7d730411bd5b0f53116a1400
  
      public static boolean callBlockLockCheckEvent(
          BlockEntity blockEntity,
-@@ -2353,6 +2371,7 @@ public class CraftEventFactory {
+@@ -2428,6 +2446,7 @@ public class CraftEventFactory {
          Component displayName,
          net.minecraft.world.entity.player.Player p
      ) {
@@ -334,7 +270,7 @@ index 52b11c40b1f89bdc6f79ac81f968af45492ad56b..1267c2dc7d730411bd5b0f53116a1400
          if (p instanceof net.minecraft.server.level.ServerPlayer player
              && blockEntity != null
              && blockEntity.getLevel() != null
-@@ -2365,7 +2384,7 @@ public class CraftEventFactory {
+@@ -2440,7 +2459,7 @@ public class CraftEventFactory {
              if (event.getResult() == org.bukkit.event.Event.Result.ALLOW) {
                  return true;
              } else if (event.getResult() == org.bukkit.event.Event.Result.DENY || !code.canUnlock(player, event.isUsingCustomKeyItemStack() ? org.bukkit.craftbukkit.inventory.CraftItemStack.asNMSCopy(event.getKeyItem()) : player.getMainHandItem())) {
@@ -343,7 +279,7 @@ index 52b11c40b1f89bdc6f79ac81f968af45492ad56b..1267c2dc7d730411bd5b0f53116a1400
                  return false;
              }
          }
-@@ -2373,9 +2392,9 @@ public class CraftEventFactory {
+@@ -2448,9 +2467,9 @@ public class CraftEventFactory {
      }
  
      public static boolean sendChestLockedNotifications(Vec3 pos) {
@@ -356,63 +292,6 @@ index 52b11c40b1f89bdc6f79ac81f968af45492ad56b..1267c2dc7d730411bd5b0f53116a1400
              if (event.getLockedMessage() != null) {
                  event.getPlayer().sendActionBar(event.getLockedMessage());
              }
-diff --git a/src/main/java/org/spigotmc/SpigotWorldConfig.java b/src/main/java/org/spigotmc/SpigotWorldConfig.java
-index 7ccb1f3f4a91aeb1295594a4645a74a9e9e697dc..d750e16099aefcf6e23291a15ef8eafa42f1b2ce 100644
---- a/src/main/java/org/spigotmc/SpigotWorldConfig.java
-+++ b/src/main/java/org/spigotmc/SpigotWorldConfig.java
-@@ -1,5 +1,7 @@
- package org.spigotmc;
- 
-+import java.lang.invoke.MethodHandles;
-+import java.lang.invoke.VarHandle;
- import java.util.List;
- 
- import net.kyori.adventure.key.Key;
-@@ -8,6 +10,15 @@ import org.bukkit.configuration.ConfigurationSection;
- import org.bukkit.configuration.file.YamlConfiguration;
- 
- public class SpigotWorldConfig {
-+    private static final VarHandle CURRENT_PRIMED_TNT = currentPrimedTntHandle();
-+
-+    private static VarHandle currentPrimedTntHandle() {
-+        try {
-+            return MethodHandles.lookup().findVarHandle(SpigotWorldConfig.class, "currentPrimedTnt", int.class);
-+        } catch (final ReflectiveOperationException ex) {
-+            throw new ExceptionInInitializerError(ex);
-+        }
-+    }
- 
-     private final String legacyWorldName;
-     private String worldName;
-@@ -434,6 +445,28 @@ public class SpigotWorldConfig {
- 
-     public int currentPrimedTnt = 0;
-     public int maxTntTicksPerTick;
-+
-+    // Loom - the TNT budget is consumed concurrently by region-owned entity ticks. Saturating at the limit
-+    // preserves the exact cap without continuing to write one contended cache line after the budget is gone.
-+    public boolean acquirePrimedTntTick() {
-+        final int limit = this.maxTntTicksPerTick;
-+        if (limit <= 0) {
-+            return true;
-+        }
-+
-+        int used;
-+        while ((used = (int) CURRENT_PRIMED_TNT.getVolatile(this)) < limit) {
-+            if (CURRENT_PRIMED_TNT.compareAndSet(this, used, used + 1)) {
-+                return true;
-+            }
-+        }
-+        return false;
-+    }
-+
-+    public void resetPrimedTntTicks() {
-+        CURRENT_PRIMED_TNT.setVolatile(this, 0);
-+    }
-+
-     private void maxTntPerTick() {
-         if (SpigotConfig.version < 7) {
-             this.set("max-tnt-per-tick", 100);
 diff --git a/src/test/java/net/minecraft/world/level/LevelCaptureContextTest.java b/src/test/java/net/minecraft/world/level/LevelCaptureContextTest.java
 new file mode 100644
 index 0000000000000000000000000000000000000000..40c60ef1b289e385757fb02ef2afe50aff56e731
@@ -722,6 +601,98 @@ index 0000000000000000000000000000000000000000..01972b82fb143567357cdcfcb8f3d4b1
 +@ConfigurationParameter(key = "TestSuite", value = "Normal")
 +public class LevelCaptureContextTestSuite {
 +}
+diff --git a/src/test/java/net/minecraft/world/level/LevelTntBudgetTest.java b/src/test/java/net/minecraft/world/level/LevelTntBudgetTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..4a45fbfb1fca1f86675aa54c000f48a870fcc2bf
+--- /dev/null
++++ b/src/test/java/net/minecraft/world/level/LevelTntBudgetTest.java
+@@ -0,0 +1,86 @@
++package net.minecraft.world.level;
++
++import java.time.Duration;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.concurrent.CountDownLatch;
++import java.util.concurrent.ExecutorService;
++import java.util.concurrent.Executors;
++import java.util.concurrent.Future;
++import java.util.concurrent.TimeUnit;
++import org.bukkit.support.environment.Normal;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.Assertions;
++import org.junit.jupiter.api.Test;
++import org.mockito.Mockito;
++
++@Normal
++public class LevelTntBudgetTest {
++    private final ExecutorService executor = Executors.newFixedThreadPool(8);
++
++    @AfterEach
++    void stopExecutor() {
++        this.executor.shutdownNow();
++        Assertions.assertTimeoutPreemptively(Duration.ofSeconds(5), () -> Assertions.assertTrue(this.executor.awaitTermination(5, TimeUnit.SECONDS)));
++    }
++
++    @Test
++    void concurrentTntBudgetAcquisitionStopsAtTheConfiguredLimit() throws Exception {
++        final Level level = Mockito.mock(Level.class, Mockito.CALLS_REAL_METHODS);
++        final int limit = 1_000;
++        final int attemptsPerWorker = 500;
++        final CountDownLatch ready = new CountDownLatch(8);
++        final CountDownLatch start = new CountDownLatch(1);
++        final List<Future<Integer>> results = new ArrayList<>();
++
++        for (int worker = 0; worker < 8; worker++) {
++            results.add(this.executor.submit(() -> {
++                ready.countDown();
++                start.await();
++                int acquired = 0;
++                for (int attempt = 0; attempt < attemptsPerWorker; attempt++) {
++                    if (level.acquirePrimedTntTick(limit)) {
++                        acquired++;
++                    }
++                }
++                return acquired;
++            }));
++        }
++
++        Assertions.assertTrue(ready.await(5, TimeUnit.SECONDS));
++        start.countDown();
++
++        int acquired = 0;
++        for (final Future<Integer> result : results) {
++            acquired += result.get(5, TimeUnit.SECONDS);
++        }
++
++        Assertions.assertEquals(limit, acquired);
++        Assertions.assertEquals(limit, level.currentPrimedTnt);
++        Assertions.assertFalse(level.acquirePrimedTntTick(limit));
++
++        level.resetPrimedTntTicks();
++        Assertions.assertEquals(0, level.currentPrimedTnt);
++        Assertions.assertTrue(level.acquirePrimedTntTick(limit));
++        Assertions.assertEquals(1, level.currentPrimedTnt);
++    }
++
++    @Test
++    void disabledBudgetLeavesTheCountAlone() {
++        final Level level = Mockito.mock(Level.class, Mockito.CALLS_REAL_METHODS);
++        Assertions.assertTrue(level.acquirePrimedTntTick(0));
++        Assertions.assertTrue(level.acquirePrimedTntTick(-1));
++        Assertions.assertEquals(0, level.currentPrimedTnt);
++    }
++
++    @Test
++    void directPaperFieldWritesRemainAuthoritative() {
++        final Level level = Mockito.mock(Level.class, Mockito.CALLS_REAL_METHODS);
++        final int limit = 10;
++        level.currentPrimedTnt = 9;
++
++        Assertions.assertTrue(level.acquirePrimedTntTick(limit));
++        Assertions.assertEquals(10, level.currentPrimedTnt);
++        Assertions.assertFalse(level.acquirePrimedTntTick(limit));
++    }
++}
 diff --git a/src/test/java/net/minecraft/world/level/levelgen/structure/structures/StrongholdPiecesConcurrencyTest.java b/src/test/java/net/minecraft/world/level/levelgen/structure/structures/StrongholdPiecesConcurrencyTest.java
 new file mode 100644
 index 0000000000000000000000000000000000000000..03320781339c418c7be9513f53d0e2100b51eaff
@@ -807,110 +778,4 @@ index 0000000000000000000000000000000000000000..02f0e4a31e0c31a39e53c25f8d0bd653
 +@SelectClasses(StrongholdPiecesConcurrencyTest.class)
 +@ConfigurationParameter(key = "TestSuite", value = "Normal")
 +public class StrongholdPiecesConcurrencyTestSuite {
-+}
-diff --git a/src/test/java/org/spigotmc/SpigotWorldConfigConcurrencyTest.java b/src/test/java/org/spigotmc/SpigotWorldConfigConcurrencyTest.java
-new file mode 100644
-index 0000000000000000000000000000000000000000..e84ef0f44cc3842470b1bedaa2d111ba9f2f0a98
---- /dev/null
-+++ b/src/test/java/org/spigotmc/SpigotWorldConfigConcurrencyTest.java
-@@ -0,0 +1,79 @@
-+package org.spigotmc;
-+
-+import java.time.Duration;
-+import java.util.ArrayList;
-+import java.util.List;
-+import java.util.concurrent.CountDownLatch;
-+import java.util.concurrent.ExecutorService;
-+import java.util.concurrent.Executors;
-+import java.util.concurrent.Future;
-+import java.util.concurrent.TimeUnit;
-+import org.bukkit.support.environment.Normal;
-+import org.junit.jupiter.api.AfterEach;
-+import org.junit.jupiter.api.Assertions;
-+import org.junit.jupiter.api.Test;
-+import org.mockito.Mockito;
-+
-+@Normal
-+public class SpigotWorldConfigConcurrencyTest {
-+    private final ExecutorService executor = Executors.newFixedThreadPool(8);
-+
-+    @AfterEach
-+    void stopExecutor() {
-+        this.executor.shutdownNow();
-+        Assertions.assertTimeoutPreemptively(Duration.ofSeconds(5), () -> Assertions.assertTrue(this.executor.awaitTermination(5, TimeUnit.SECONDS)));
-+    }
-+
-+    @Test
-+    void concurrentTntBudgetAcquisitionStopsAtTheConfiguredLimit() throws Exception {
-+        final SpigotWorldConfig config = Mockito.mock(SpigotWorldConfig.class, Mockito.CALLS_REAL_METHODS);
-+        final int limit = 1_000;
-+        final int attemptsPerWorker = 500;
-+        final CountDownLatch ready = new CountDownLatch(8);
-+        final CountDownLatch start = new CountDownLatch(1);
-+        final List<Future<Integer>> results = new ArrayList<>();
-+        config.maxTntTicksPerTick = limit;
-+
-+        for (int worker = 0; worker < 8; worker++) {
-+            results.add(this.executor.submit(() -> {
-+                ready.countDown();
-+                start.await();
-+                int acquired = 0;
-+                for (int attempt = 0; attempt < attemptsPerWorker; attempt++) {
-+                    if (config.acquirePrimedTntTick()) {
-+                        acquired++;
-+                    }
-+                }
-+                return acquired;
-+            }));
-+        }
-+
-+        Assertions.assertTrue(ready.await(5, TimeUnit.SECONDS));
-+        start.countDown();
-+
-+        int acquired = 0;
-+        for (final Future<Integer> result : results) {
-+            acquired += result.get(5, TimeUnit.SECONDS);
-+        }
-+
-+        Assertions.assertEquals(limit, acquired);
-+        Assertions.assertEquals(limit, config.currentPrimedTnt);
-+        Assertions.assertFalse(config.acquirePrimedTntTick());
-+
-+        config.resetPrimedTntTicks();
-+        Assertions.assertEquals(0, config.currentPrimedTnt);
-+        Assertions.assertTrue(config.acquirePrimedTntTick());
-+        Assertions.assertEquals(1, config.currentPrimedTnt);
-+    }
-+
-+    @Test
-+    void directPaperFieldWritesRemainAuthoritative() {
-+        final SpigotWorldConfig config = Mockito.mock(SpigotWorldConfig.class, Mockito.CALLS_REAL_METHODS);
-+        config.maxTntTicksPerTick = 10;
-+        config.currentPrimedTnt = 9;
-+
-+        Assertions.assertTrue(config.acquirePrimedTntTick());
-+        Assertions.assertEquals(10, config.currentPrimedTnt);
-+        Assertions.assertFalse(config.acquirePrimedTntTick());
-+    }
-+}
-diff --git a/src/test/java/org/spigotmc/SpigotWorldConfigConcurrencyTestSuite.java b/src/test/java/org/spigotmc/SpigotWorldConfigConcurrencyTestSuite.java
-new file mode 100644
-index 0000000000000000000000000000000000000000..ac793b0a2dae68f2e779a39df3df2049f5b18d57
---- /dev/null
-+++ b/src/test/java/org/spigotmc/SpigotWorldConfigConcurrencyTestSuite.java
-@@ -0,0 +1,15 @@
-+package org.spigotmc;
-+
-+import org.junit.platform.suite.api.ConfigurationParameter;
-+import org.junit.platform.suite.api.IncludeTags;
-+import org.junit.platform.suite.api.SelectClasses;
-+import org.junit.platform.suite.api.Suite;
-+import org.junit.platform.suite.api.SuiteDisplayName;
-+
-+@Suite
-+@SuiteDisplayName("Concurrent TNT tick budget")
-+@IncludeTags("Normal")
-+@SelectClasses(SpigotWorldConfigConcurrencyTest.class)
-+@ConfigurationParameter(key = "TestSuite", value = "Normal")
-+public class SpigotWorldConfigConcurrencyTestSuite {
 +}

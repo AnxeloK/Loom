@@ -6,7 +6,7 @@ Subject: [PATCH] Control player chunk delivery
 Add queue diagnostics and backpressure for chunk loading and sending. Bound initial bursts and deduplicate per-tick scheduling so delayed clients do not grow unbounded work.
 
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
-index 020b8b989b4ffda2bf32b6c4803fed2f910b8460..f59046b4df39107b378a8acdab660363c524d932 100644
+index 89796532be95a1f0c2a770e6f879c37a27dbb96e..1d5bfa8306cd2db13370a1d8039545d1ee16c6a8 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
 @@ -18,6 +18,7 @@ import ca.spottedleaf.moonrise.patches.chunk_system.ticket.ChunkSystemTicketType
@@ -316,7 +316,7 @@ index 020b8b989b4ffda2bf32b6c4803fed2f910b8460..f59046b4df39107b378a8acdab660363
          private void sendChunk(final int chunkX, final int chunkZ) {
              if (this.sentChunks.add(CoordinateUtils.getChunkKey(chunkX, chunkZ))) {
                  ((ChunkSystemChunkHolder)((ChunkSystemServerLevel)this.world).moonrise$getChunkTaskScheduler().chunkHolderManager
-@@ -598,6 +838,44 @@ public final class RegionizedPlayerChunkLoader {
+@@ -592,6 +832,44 @@ public final class RegionizedPlayerChunkLoader {
              return configRate <= 0.0 || configRate > (double)MAX_RATE ? (double)MAX_RATE : Math.max(1.0, configRate);
          }
  
@@ -361,7 +361,7 @@ index 020b8b989b4ffda2bf32b6c4803fed2f910b8460..f59046b4df39107b378a8acdab660363
          private long getMaxChunkLoads() {
              final long radiusChunks = (2L * this.lastLoadDistance + 1L) * (2L * this.lastLoadDistance + 1L);
              long configLimit = (long)PlatformHooks.get().configPlayerMaxConcurrentLoads();
-@@ -660,10 +938,21 @@ public final class RegionizedPlayerChunkLoader {
+@@ -656,10 +934,21 @@ public final class RegionizedPlayerChunkLoader {
          }
  
          void updateQueues(final long time) {
@@ -383,7 +383,7 @@ index 020b8b989b4ffda2bf32b6c4803fed2f910b8460..f59046b4df39107b378a8acdab660363
              // update rate limits
              final double loadRate = this.getMaxChunkLoadRate();
              final double genRate = this.getMaxChunkGenRate();
-@@ -674,6 +963,7 @@ public final class RegionizedPlayerChunkLoader {
+@@ -670,6 +959,7 @@ public final class RegionizedPlayerChunkLoader {
              this.chunkSendLimiter.tick(time, sendRate, INITIAL_ALLOCATION_FACTOR);
  
              // try to progress chunk loads
@@ -391,7 +391,7 @@ index 020b8b989b4ffda2bf32b6c4803fed2f910b8460..f59046b4df39107b378a8acdab660363
              while (!this.loadingQueue.isEmpty()) {
                  final long pendingLoadChunk = this.loadingQueue.firstLong();
                  final int pendingChunkX = CoordinateUtils.getChunkX(pendingLoadChunk);
-@@ -685,6 +975,7 @@ public final class RegionizedPlayerChunkLoader {
+@@ -681,6 +971,7 @@ public final class RegionizedPlayerChunkLoader {
                  }
                  // chunk has loaded, so we can take it out of the queue
                  this.loadingQueue.dequeueLong();
@@ -399,7 +399,7 @@ index 020b8b989b4ffda2bf32b6c4803fed2f910b8460..f59046b4df39107b378a8acdab660363
  
                  // try to move to generate queue
                  final byte prev = this.chunkTicketStage.put(pendingLoadChunk, CHUNK_TICKET_STAGE_LOADED);
-@@ -696,11 +987,17 @@ public final class RegionizedPlayerChunkLoader {
+@@ -692,11 +983,17 @@ public final class RegionizedPlayerChunkLoader {
                      this.genQueue.enqueue(pendingLoadChunk);
                  } // else: don't want to generate, so just leave it loaded
              }
@@ -417,7 +417,7 @@ index 020b8b989b4ffda2bf32b6c4803fed2f910b8460..f59046b4df39107b378a8acdab660363
                  final LongArrayList chunks = new LongArrayList(maxLoadsThisTick);
                  for (int i = 0; i < maxLoadsThisTick; ++i) {
                      final long chunk = this.loadQueue.dequeueLong();
-@@ -723,27 +1020,42 @@ public final class RegionizedPlayerChunkLoader {
+@@ -719,27 +1016,42 @@ public final class RegionizedPlayerChunkLoader {
                  // load - only generate ticket levels start anything, but they start generation...
                  // propagate levels
                  // Note: this CAN call plugin logic, so it is VITAL that our bookkeeping logic is completely done by the time this is invoked
@@ -460,7 +460,7 @@ index 020b8b989b4ffda2bf32b6c4803fed2f910b8460..f59046b4df39107b378a8acdab660363
              while (!this.generatingQueue.isEmpty()) {
                  final long pendingGenChunk = this.generatingQueue.firstLong();
                  final int pendingChunkX = CoordinateUtils.getChunkX(pendingGenChunk);
-@@ -756,6 +1068,7 @@ public final class RegionizedPlayerChunkLoader {
+@@ -752,6 +1064,7 @@ public final class RegionizedPlayerChunkLoader {
  
                  // chunk has generated, so we can take it out of queue
                  this.generatingQueue.dequeueLong();
@@ -468,7 +468,7 @@ index 020b8b989b4ffda2bf32b6c4803fed2f910b8460..f59046b4df39107b378a8acdab660363
  
                  final byte prev = this.chunkTicketStage.put(pendingGenChunk, CHUNK_TICKET_STAGE_GENERATED);
                  if (prev != CHUNK_TICKET_STAGE_GENERATING) {
-@@ -764,18 +1077,22 @@ public final class RegionizedPlayerChunkLoader {
+@@ -760,18 +1073,22 @@ public final class RegionizedPlayerChunkLoader {
  
                  // try to move to send queue
                  if (this.wantChunkSent(pendingChunkX, pendingChunkZ)) {
@@ -492,7 +492,7 @@ index 020b8b989b4ffda2bf32b6c4803fed2f910b8460..f59046b4df39107b378a8acdab660363
              while (!this.genQueue.isEmpty()) {
                  final long chunkKey = this.genQueue.firstLong();
                  final int chunkX = CoordinateUtils.getChunkX(chunkKey);
-@@ -803,11 +1120,16 @@ public final class RegionizedPlayerChunkLoader {
+@@ -799,11 +1116,16 @@ public final class RegionizedPlayerChunkLoader {
                      )
                  );
                  this.generatingQueue.enqueue(chunkKey);
@@ -509,7 +509,7 @@ index 020b8b989b4ffda2bf32b6c4803fed2f910b8460..f59046b4df39107b378a8acdab660363
              while (!this.tickingQueue.isEmpty()) {
                  final long pendingTicking = this.tickingQueue.firstLong();
                  final int pendingChunkX = CoordinateUtils.getChunkX(pendingTicking);
-@@ -832,10 +1154,14 @@ public final class RegionizedPlayerChunkLoader {
+@@ -828,10 +1150,14 @@ public final class RegionizedPlayerChunkLoader {
                  if (prev != CHUNK_TICKET_STAGE_GENERATED) {
                      throw new IllegalStateException("Previous state should be " + CHUNK_TICKET_STAGE_GENERATED + ", not " + prev);
                  }
@@ -525,7 +525,7 @@ index 020b8b989b4ffda2bf32b6c4803fed2f910b8460..f59046b4df39107b378a8acdab660363
              final long maxSendsThisTick = this.chunkSendLimiter.takeAllocation(maxSends);
              // we do not return sends that we took from the allocation back because we want to limit the max send rate, not target it
              for (long i = 0; i < maxSendsThisTick; ++i) {
-@@ -850,7 +1176,12 @@ public final class RegionizedPlayerChunkLoader {
+@@ -846,7 +1172,12 @@ public final class RegionizedPlayerChunkLoader {
                  }
                  if (!((ChunkSystemLevelChunk)chunk).moonrise$isPostProcessingDone()) {
                      // not yet post-processed, need to do this so that tile entities can properly be sent to clients
@@ -538,7 +538,7 @@ index 020b8b989b4ffda2bf32b6c4803fed2f910b8460..f59046b4df39107b378a8acdab660363
                      // check if there was any recursive action
                      if (this.removed || this.sendQueue.isEmpty() || this.sendQueue.firstLong() != pendingSend) {
                          return;
-@@ -858,7 +1189,20 @@ public final class RegionizedPlayerChunkLoader {
+@@ -854,7 +1185,20 @@ public final class RegionizedPlayerChunkLoader {
                  }
                  this.sendQueue.dequeueLong();
  
@@ -559,7 +559,7 @@ index 020b8b989b4ffda2bf32b6c4803fed2f910b8460..f59046b4df39107b378a8acdab660363
  
                  if (this.removed) {
                      // sendChunk may invoke plugin logic
-@@ -979,6 +1323,9 @@ public final class RegionizedPlayerChunkLoader {
+@@ -975,6 +1319,9 @@ public final class RegionizedPlayerChunkLoader {
              }
  
              this.sendQueue.clear();
@@ -569,7 +569,7 @@ index 020b8b989b4ffda2bf32b6c4803fed2f910b8460..f59046b4df39107b378a8acdab660363
              this.tickingQueue.clear();
              this.generatingQueue.clear();
              this.genQueue.clear();
-@@ -1042,7 +1389,7 @@ public final class RegionizedPlayerChunkLoader {
+@@ -1034,7 +1381,7 @@ public final class RegionizedPlayerChunkLoader {
                      }
                      case CHUNK_TICKET_STAGE_GENERATED: {
                          if (sendChunk && !sentChunk) {
@@ -578,7 +578,7 @@ index 020b8b989b4ffda2bf32b6c4803fed2f910b8460..f59046b4df39107b378a8acdab660363
                          }
                          if (squareDistance <= tickViewDistance) {
                              this.tickingQueue.enqueue(chunk);
-@@ -1051,7 +1398,7 @@ public final class RegionizedPlayerChunkLoader {
+@@ -1043,7 +1390,7 @@ public final class RegionizedPlayerChunkLoader {
                      }
                      case CHUNK_TICKET_STAGE_TICK: {
                          if (sendChunk && !sentChunk) {
@@ -588,26 +588,26 @@ index 020b8b989b4ffda2bf32b6c4803fed2f910b8460..f59046b4df39107b378a8acdab660363
                          break;
                      }
 diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
-index fcbea1eaa028fb77a67154d0ffa0afb0719343da..8fbbbc11856193996f3b8a99009c75604d147b0c 100644
+index f9bba69fedf6e5931f36074a23b413755f359d4b..f7f1d4573a6ce06ff6fb8548af60b4428642a7d1 100644
 --- a/net/minecraft/network/Connection.java
 +++ b/net/minecraft/network/Connection.java
-@@ -27,6 +27,7 @@ import java.nio.channels.ClosedChannelException;
- import java.util.Objects;
+@@ -27,6 +27,7 @@ import java.util.Objects;
  import java.util.Queue;
+ import java.util.concurrent.ConcurrentLinkedQueue;
  import java.util.concurrent.RejectedExecutionException;
 +import java.util.concurrent.atomic.AtomicInteger;
  import java.util.function.Consumer;
  import javax.crypto.Cipher;
  import net.minecraft.SharedConstants;
-@@ -67,6 +68,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -68,6 +69,7 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
      private final PacketFlow receiving;
-     private volatile boolean sendLoginDisconnect = true;
-     private final Queue<WrappedConsumer> pendingActions = Queues.newConcurrentLinkedQueue(); // Paper - Optimize network
+     private volatile Connection.ClientboundDisconnectPacketType disconnectPacketType = Connection.ClientboundDisconnectPacketType.NONE;
+     private final Queue<WrappedConsumer> pendingActions = new ConcurrentLinkedQueue<>(); // Paper - Optimize network
 +    private final AtomicInteger loomPendingEventLoopWrites = new AtomicInteger();
      public Channel channel;
      public SocketAddress address;
      // Spigot start
-@@ -446,6 +448,29 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -452,6 +454,29 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          }
      }
  
@@ -637,7 +637,7 @@ index fcbea1eaa028fb77a67154d0ffa0afb0719343da..8fbbbc11856193996f3b8a99009c7560
      public void runOnceConnected(final Consumer<Connection> action) {
          if (this.isConnected()) {
              this.flushQueue();
-@@ -501,7 +526,19 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -466,7 +491,19 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          if (this.channel.eventLoop().inEventLoop()) {
              this.doSendPacket(packet, listener, flush);
          } else {
@@ -659,10 +659,10 @@ index fcbea1eaa028fb77a67154d0ffa0afb0719343da..8fbbbc11856193996f3b8a99009c7560
      }
  
 diff --git a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
-index 2f53471af0337c5735ec56d8324b00f36f9fbcec..3a40c5086415bc3aff4f23c9967406c632d0f7ed 100644
+index 1b537d2b6aa1c7a52e152d422038ff7ffb8712c4..eca2f97d13be5e386bb8de887ad461cd64c9f636 100644
 --- a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
-@@ -148,6 +148,11 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+@@ -157,6 +157,11 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
          this.latency = this.keepAlive.pingCalculator5s.getAvgLatencyMS();
      }
  

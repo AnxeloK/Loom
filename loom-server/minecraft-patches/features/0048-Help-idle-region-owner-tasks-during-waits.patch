@@ -942,7 +942,7 @@ index d21de16dbf859cd0475852a46f60cccc9209d330..b17465ccf1ca5ab6b05c73181b7faba9
  
      public static final class Scope implements AutoCloseable {
 diff --git a/net/minecraft/server/threading/runtime/OwnershipRouter.java b/net/minecraft/server/threading/runtime/OwnershipRouter.java
-index f75fa8ee15efa0ee6b99c56409d5cd2efd456cf7..c8d4c635157a1d398f614b428440d6016b4b6011 100644
+index 172cad1a6ce596efd5e5b2d7dfd9c9836815e9b1..62fa7d2b4cf07b9086e863768ab0075355658a10 100644
 --- a/net/minecraft/server/threading/runtime/OwnershipRouter.java
 +++ b/net/minecraft/server/threading/runtime/OwnershipRouter.java
 @@ -141,7 +141,7 @@ public final class OwnershipRouter {

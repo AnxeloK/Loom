@@ -6,10 +6,10 @@ Subject: [PATCH] Keep pending inventory checkpoints coherent across player
 
 
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index 99ac3bbf4834d6a048e529ccd6414dd008e1560f..c4f6e41a4e5856fda790d8b86bf4d17579f7216d 100644
+index fcb5f0959ab4bcc75d8ad112b0c2f144e231be29..2197c5df551a426fd57fff4d2d4d59ed8cdba7fc 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -1223,6 +1223,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1231,6 +1231,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          if (this.server != null) this.server.awaitWorldUnloadsOnShutdown();
          LOGGER.info("Stopping server");
          Commands.COMMAND_SENDING_POOL.shutdownNow(); // Paper - Perf: Async command map building; Shutdown and don't bother finishing
@@ -18,10 +18,10 @@ index 99ac3bbf4834d6a048e529ccd6414dd008e1560f..c4f6e41a4e5856fda790d8b86bf4d175
          if (this.server != null) {
              this.server.spark.disable(); // Paper - spark
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index 312eacce10cacb11f78f443285b5cc700f09553b..8706b798cb94e82737735c817407748e273b1e01 100644
+index 9b3489871001b950761702da094fb840acb3cd63..2863c663ae749a23502e292b541a153c31092a1b 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
-@@ -1234,6 +1234,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1286,6 +1286,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
              }
              return;
          }
@@ -54,19 +54,19 @@ index 0000000000000000000000000000000000000000..f34bf79025e795749a812f3e7270f408
 +    void invalidate();
 +}
 diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
-index 421020e3f35323d385b88098272921ef959cda94..cc2821d1afccae6118fae5e81580cbdf5ff423a6 100644
+index b5d18a753d00767047556360a29821acaa26ae10..e9f2d983a997f48d4dddcc096a2a0bc0b3682b95 100644
 --- a/net/minecraft/server/players/PlayerList.java
 +++ b/net/minecraft/server/players/PlayerList.java
 @@ -119,6 +119,8 @@ public abstract class PlayerList {
-     private final Map<UUID, ServerPlayer> playersByUUID = Maps.newHashMap();
+     private final Map<UUID, ServerPlayer> playersByUUID = new HashMap<>();
      private final PlayerSaveQueue playerSaveQueue = new PlayerSaveQueue(); // Loom - keep async autosaves ordered with logout and shutdown
      private final java.util.concurrent.Semaphore pluginPlayerSaves = new java.util.concurrent.Semaphore(64);
 +    private final java.util.concurrent.ConcurrentMap<UUID, PendingInventoryCheckpoint> inventoryCheckpoints = new java.util.concurrent.ConcurrentHashMap<>();
 +    private volatile boolean inventoryCheckpointsClosing;
-     private final Map<NameAndId, PermissionLevel> playerPermissions = Maps.newHashMap();
      private final UserBanList bans;
      private final IpBanList ipBans;
-@@ -544,6 +546,9 @@ public abstract class PlayerList {
+     private final ServerOpList ops;
+@@ -543,6 +545,9 @@ public abstract class PlayerList {
      }
  
      public Optional<CompoundTag> loadPlayerData(final NameAndId nameAndId) {
@@ -76,7 +76,7 @@ index 421020e3f35323d385b88098272921ef959cda94..cc2821d1afccae6118fae5e81580cbdf
          UUID lastSingleplayerOwnerUUID = this.server.getWorldData().getSinglePlayerUUID();
          if (this.server.isSingleplayerOwner(nameAndId) && lastSingleplayerOwnerUUID != null) {
              LOGGER.debug("loading single player");
-@@ -567,7 +572,7 @@ public abstract class PlayerList {
+@@ -566,7 +571,7 @@ public abstract class PlayerList {
          final UUID singleplayerOwner = this.server.getWorldData().getSinglePlayerUUID();
          final NameAndId storageId = this.server.isSingleplayerOwner(nameAndId) && singleplayerOwner != null
              ? new NameAndId(singleplayerOwner, "<singleplayer owner>") : nameAndId;
@@ -85,7 +85,7 @@ index 421020e3f35323d385b88098272921ef959cda94..cc2821d1afccae6118fae5e81580cbdf
              net.minecraft.server.threading.runtime.OwnerDomainExecutor.supply(
                  net.minecraft.server.threading.runtime.OwnerDomainExecutor.asyncIo(this.server, "read-player-login-data"),
                  () -> new PreparedPlayerLogin(
-@@ -579,6 +584,19 @@ public abstract class PlayerList {
+@@ -578,6 +583,19 @@ public abstract class PlayerList {
          );
      }
  
@@ -105,7 +105,7 @@ index 421020e3f35323d385b88098272921ef959cda94..cc2821d1afccae6118fae5e81580cbdf
      private PreparedPlayerProgress readPlayerProgress(final GameProfile profile) {
          final Path statsPath = this.locateStatsFile(profile);
          final Path advancementPath = this.server.getWorldPath(LevelResource.PLAYER_ADVANCEMENTS_DIR).resolve(profile.id() + ".json");
-@@ -632,33 +650,41 @@ public abstract class PlayerList {
+@@ -631,33 +649,41 @@ public abstract class PlayerList {
      }
  
      public CompletableFuture<Void> savePlayerDataAsync(final ServerPlayer player, final boolean checkpoint) {
@@ -117,7 +117,7 @@ index 421020e3f35323d385b88098272921ef959cda94..cc2821d1afccae6118fae5e81580cbdf
 +
 +    private PlayerDataStorage.PendingSave capturePluginPlayerSave(final ServerPlayer player) {
 +        if (this.getPlayer(player.getUUID()) != player) throw new IllegalStateException("Player session is no longer current");
-+        if (org.spigotmc.SpigotConfig.disablePlayerDataSaving) throw new IllegalStateException("Player saving is disabled");
++        if (io.papermc.paper.configuration.GlobalConfiguration.get().players.disableSaving) throw new IllegalStateException("Player saving is disabled");
 +        final PlayerDataStorage.PendingSave captured = this.playerIo.captureSave(player);
 +        if (captured == null) throw new IllegalStateException("Player data could not be captured");
 +        return captured;
@@ -148,7 +148,7 @@ index 421020e3f35323d385b88098272921ef959cda94..cc2821d1afccae6118fae5e81580cbdf
 -                net.minecraft.server.threading.runtime.OwnerDomainExecutor.player(player, "capture-plugin-player-save"),
 -                () -> {
 -                    if (this.getPlayer(player.getUUID()) != player) throw new IllegalStateException("Player session is no longer current");
--                    if (org.spigotmc.SpigotConfig.disablePlayerDataSaving) throw new IllegalStateException("Player saving is disabled");
+-                    if (io.papermc.paper.configuration.GlobalConfiguration.get().players.disableSaving) throw new IllegalStateException("Player saving is disabled");
 -                    final PlayerDataStorage.PendingSave captured = this.playerIo.captureSave(player);
 -                    if (captured == null) throw new IllegalStateException("Player data could not be captured");
 -                    return this.playerSaveQueue.submit(player.getUUID(), () ->
@@ -170,7 +170,7 @@ index 421020e3f35323d385b88098272921ef959cda94..cc2821d1afccae6118fae5e81580cbdf
          } catch (final Throwable failure) {
              this.pluginPlayerSaves.release();
              return CompletableFuture.failedFuture(failure);
-@@ -667,6 +693,111 @@ public abstract class PlayerList {
+@@ -666,6 +692,111 @@ public abstract class PlayerList {
          return result.copy();
      }
  
@@ -199,7 +199,7 @@ index 421020e3f35323d385b88098272921ef959cda94..cc2821d1afccae6118fae5e81580cbdf
 +            () -> {
 +                if (this.inventoryCheckpointsClosing) throw new java.util.concurrent.RejectedExecutionException("Server is stopping");
 +                if (this.getPlayer(player.getUUID()) != player || player.hasDisconnected()) throw new IllegalStateException("Player session is no longer current");
-+                if (org.spigotmc.SpigotConfig.disablePlayerDataSaving) throw new IllegalStateException("Player saving is disabled");
++                if (io.papermc.paper.configuration.GlobalConfiguration.get().players.disableSaving) throw new IllegalStateException("Player saving is disabled");
 +                if (this.inventoryCheckpoints.containsKey(player.getUUID())) {
 +                    throw new java.util.concurrent.RejectedExecutionException("An inventory checkpoint is already pending for this player");
 +                }
@@ -282,7 +282,7 @@ index 421020e3f35323d385b88098272921ef959cda94..cc2821d1afccae6118fae5e81580cbdf
      public void awaitPendingPlayerSaves() {
          net.minecraft.server.threading.runtime.OwnerDomainExecutor.awaitCooperatively(
              this.playerSaveQueue.drain().handle((ignored, failure) -> {
-@@ -1003,6 +1134,7 @@ public abstract class PlayerList {
+@@ -1002,6 +1133,7 @@ public abstract class PlayerList {
          final ServerPlayer.@Nullable RespawnConfig respawnConfig
      ) {
          net.minecraft.server.threading.runtime.OwnerDomainExecutor.assertGlobalOwner(this.server, "player-respawn-transfer");
@@ -329,7 +329,7 @@ index c625db3480a40169d06cacce8b5cf20e2a5fa06a..7834f2b57676c9dffc7487479024aca3
                  return true;
              }
 diff --git a/net/minecraft/world/level/storage/PlayerDataStorage.java b/net/minecraft/world/level/storage/PlayerDataStorage.java
-index a7006e6c0d8fe135aa2c42dc7b3e758a82487807..fa6ed284d1d2e169397e4c219b189354caff3e8e 100644
+index 4f09cc26fca425bbf7d4fa30fe86e86f3f5fa790..370083fbdadde92552448d2da1751e1a30e66399 100644
 --- a/net/minecraft/world/level/storage/PlayerDataStorage.java
 +++ b/net/minecraft/world/level/storage/PlayerDataStorage.java
 @@ -44,7 +44,11 @@ public class PlayerDataStorage {

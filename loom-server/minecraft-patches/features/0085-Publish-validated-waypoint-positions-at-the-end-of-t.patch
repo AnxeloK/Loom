@@ -5,10 +5,10 @@ Subject: [PATCH] Publish validated waypoint positions at the end of the tick
 
 
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index 31f2bfe2a2ffa9a15bfbd9c9489115d88bed55f1..2a693b91947da0accac13615b0ce2891b728eb38 100644
+index c1d4f7074724e35827d05d8c5633332fe6e6a53f..cd21d646fd186b9f1cadd64fb2ad85a566ea43ed 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -2082,8 +2082,13 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2091,8 +2091,13 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
              profiler.push("tick");
              this.tickFrame.start();
              // Paper - improve tick loop - moved into runAllTasksAtTickStart
@@ -24,7 +24,7 @@ index 31f2bfe2a2ffa9a15bfbd9c9489115d88bed55f1..2a693b91947da0accac13615b0ce2891
              // Paper start - rewrite chunk system
              final Throwable crash = this.chunkSystemCrash;
              if (crash != null) {
-@@ -2097,6 +2102,19 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2106,6 +2111,19 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          }
      }
  
@@ -44,7 +44,7 @@ index 31f2bfe2a2ffa9a15bfbd9c9489115d88bed55f1..2a693b91947da0accac13615b0ce2891
      private void autoSave() {
          this.ticksUntilAutosave = this.autosavePeriod; // CraftBukkit
          LOGGER.debug("Autosave started");
-@@ -2282,6 +2300,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2292,6 +2310,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
              player.connection.resumeFlushing();
          }
  
@@ -53,10 +53,10 @@ index 31f2bfe2a2ffa9a15bfbd9c9489115d88bed55f1..2a693b91947da0accac13615b0ce2891
          this.serverActivityMonitor.tick();
      }
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index 1cb54fb8bc654354cbf762a8837de986c6b4278c..207e185d5a9dee4908aaa4f17e8569e71b83452e 100644
+index 6933d062c337d2b9ec73c2d26f6be3c9c57a0ee1..8f57b0740acee9c9c6f5b4bba35231fc5351df2c 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
-@@ -1721,6 +1721,8 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1773,6 +1773,8 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          )) {
              throw new IllegalStateException("Waypoint position batch lost its world owner");
          }

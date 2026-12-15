@@ -1,0 +1,118 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 23:53:52 +0200
+Subject: [PATCH] Cover urgent movement and task-interleaved packet limits
+
+
+diff --git a/src/test/java/net/minecraft/network/PacketProcessorWorldBatchTest.java b/src/test/java/net/minecraft/network/PacketProcessorWorldBatchTest.java
+index 15f884f27709f1b0ca953fd3650726925abf3d69..e542fed06cf61f5431dc60a75e113251b7054974 100644
+--- a/src/test/java/net/minecraft/network/PacketProcessorWorldBatchTest.java
++++ b/src/test/java/net/minecraft/network/PacketProcessorWorldBatchTest.java
+@@ -95,6 +95,27 @@ class PacketProcessorWorldBatchTest {
+         assertEquals(List.of(2, 4), secondOrder);
+     }
+ 
++    @Test
++    void urgentTickEndsDoNotPullOrdinaryMovementPastTheDeadline() throws Exception {
++        Fixture f = new Fixture();
++        var listener = f.listener(f.world());
++        List<Integer> order = new ArrayList<>();
++        f.global(() -> {
++            PacketProcessor processor = new PacketProcessor(Thread.currentThread());
++            enqueue(processor, listener, ServerboundClientTickEndPacket.class, () -> order.add(1));
++            enqueue(processor, listener, ServerboundClientTickEndPacket.class, () -> order.add(2));
++            enqueue(processor, listener, ServerboundMovePlayerPacket.class, () -> order.add(3));
++            enqueue(processor, listener, ServerboundClientTickEndPacket.class, () -> order.add(4));
++            try (var batch = processor.beginBatch()) {
++                assertEquals(new PacketProcessor.DrainResult(2, 2), batch.executeWorldPackets(f.server, 256, true));
++                assertEquals(new PacketProcessor.DrainResult(0, 0), batch.executeWorldPackets(f.server, 256, true));
++                assertEquals(List.of(1, 2), order);
++                assertEquals(new PacketProcessor.DrainResult(2, 1), batch.executeWorldPackets(f.server, 256));
++                assertEquals(List.of(1, 2, 3, 4), order);
++            }
++        });
++    }
++
+     @Test
+     void teleportAcknowledgementFencesEarlierAndLaterMovement() throws Exception {
+         Fixture f = new Fixture();
+diff --git a/src/test/java/net/minecraft/server/PlayerPacketDrainBudgetTest.java b/src/test/java/net/minecraft/server/PlayerPacketDrainBudgetTest.java
+index 66429f12f095b01e9017f980abf5d1b102d3892c..ec65293ac2efd58d23d9fe9f68526b3432d39ad5 100644
+--- a/src/test/java/net/minecraft/server/PlayerPacketDrainBudgetTest.java
++++ b/src/test/java/net/minecraft/server/PlayerPacketDrainBudgetTest.java
+@@ -5,6 +5,8 @@ import java.lang.reflect.Field;
+ import java.lang.reflect.Method;
+ import java.util.Arrays;
+ import net.minecraft.network.PacketProcessor;
++import net.minecraft.network.protocol.login.ServerboundLoginAcknowledgedPacket;
++import net.minecraft.server.network.ServerLoginPacketListenerImpl;
+ import org.bukkit.support.environment.Normal;
+ import org.junit.jupiter.api.Test;
+ 
+@@ -44,8 +46,39 @@ class PlayerPacketDrainBudgetTest {
+         assertFalse(f.shouldDrain());
+     }
+ 
++    @Test
++    void aPacketInterleavedWithTasksStillStopsAtTheHardCap() throws Exception {
++        Fixture f = new Fixture(0);
++        f.packets(2047);
++        var listener = mock(ServerLoginPacketListenerImpl.class);
++        f.processor.scheduleIfPossible(listener, ServerboundLoginAcknowledgedPacket.INSTANCE);
++        f.processor.scheduleIfPossible(listener, ServerboundLoginAcknowledgedPacket.INSTANCE);
++        assertTrue(f.execute(null));
++        assertFalse(f.execute(null));
++        assertTrue(f.processor.hasPendingPackets());
++        assertEquals(2048, f.packets.getInt(f.drain));
++    }
++
++    @Test
++    void anExpiredBatchStopsAtTheFrameFloorThenAtTheUrgentLimit() throws Exception {
++        Fixture f = new Fixture(100);
++        f.packets(298);
++        var batch = mock(PacketProcessor.PacketBatch.class);
++        when(batch.executeWorldPackets(f.server, 2, false)).thenReturn(new PacketProcessor.DrainResult(2, 0));
++        when(batch.executeWorldPackets(f.server, 256, true)).thenReturn(new PacketProcessor.DrainResult(255, 255));
++        when(batch.executeWorldPackets(f.server, 1, true)).thenReturn(new PacketProcessor.DrainResult(1, 1));
++        assertTrue(f.execute(batch));
++        assertFalse(f.execute(batch));
++        f.processor.scheduleIfPossible(mock(ServerLoginPacketListenerImpl.class), ServerboundLoginAcknowledgedPacket.INSTANCE);
++        assertTrue(f.execute(batch));
++        assertTrue(f.execute(batch));
++        assertFalse(f.execute(batch));
++        assertEquals(556, f.packets.getInt(f.drain));
++    }
++
+     private static final class Fixture {
+         final MinecraftServer server = mock(MinecraftServer.class);
++        final PacketProcessor processor = new PacketProcessor(Thread.currentThread());
+         final Object drain;
+         final Method shouldDrain;
+         final Field packets;
+@@ -61,18 +94,24 @@ class PlayerPacketDrainBudgetTest {
+             packets.setAccessible(true);
+             nanos = type.getDeclaredField("nanos");
+             nanos.setAccessible(true);
+-            nanos.setLong(drain, Long.MAX_VALUE);
++            nanos.setLong(drain, Long.MAX_VALUE / 2);
+             shouldDrain = MinecraftServer.class.getDeclaredMethod("shouldDrainTickStartPacket", type);
+             shouldDrain.setAccessible(true);
+             Field processor = MinecraftServer.class.getDeclaredField("packetProcessor");
+             processor.setAccessible(true);
+-            processor.set(server, new PacketProcessor(Thread.currentThread()));
++            processor.set(server, this.processor);
+         }
+ 
+         void packets(int count) throws Exception {
+             packets.setInt(drain, count);
+         }
+ 
++        boolean execute(PacketProcessor.PacketBatch batch) throws Exception {
++            Method execute = MinecraftServer.class.getDeclaredMethod("executeTickStartPacket", drain.getClass(), PacketProcessor.PacketBatch.class);
++            execute.setAccessible(true);
++            return (boolean)execute.invoke(server, drain, batch);
++        }
++
+         boolean shouldDrain() throws Exception {
+             return (boolean)shouldDrain.invoke(server, drain);
+         }

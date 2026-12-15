@@ -5,10 +5,10 @@ Subject: [PATCH] Loom setup and support links
 
 
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index eac99a35ab2a56542bc1033a55ca6ff8e15cdb98..f945eb604dc745307a2ab5bd168405c8b57ef128 100644
+index 2025fd619dbabba2e2f1500cda424c1e5ff1f9cc..1626107cf03d60424fa455f6e7277f3ccfeb97b2 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -1669,7 +1669,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1680,7 +1680,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
                  LOGGER.info("*************************************************************************************");
                  LOGGER.info("This is the first time you're starting this server.");
                  LOGGER.info("It's recommended you read our 'Getting Started' documentation for guidance.");
@@ -18,7 +18,7 @@ index eac99a35ab2a56542bc1033a55ca6ff8e15cdb98..f945eb604dc745307a2ab5bd168405c8
              }
              // Paper end - Add onboarding message for initial server start
 diff --git a/net/minecraft/server/gui/MinecraftServerGui.java b/net/minecraft/server/gui/MinecraftServerGui.java
-index 023cca49c6dd0f2961cf30f02c7cd74601f73f8b..72d66202ac4ca053fa804d401e5f6009aedf60ba 100644
+index fb8870bf3056adb232b842f3e79c5f8071cd01c1..c1b531e3b4890d3a94517cffaf3473a25e43c20e 100644
 --- a/net/minecraft/server/gui/MinecraftServerGui.java
 +++ b/net/minecraft/server/gui/MinecraftServerGui.java
 @@ -185,7 +185,7 @@ public class MinecraftServerGui extends JComponent {
@@ -52,16 +52,3 @@ index 119f43def28641ef08fc7bc419ef35178e966e1b..f5951a4b1aaf062326b72745ddc12c65
          }
          final DamageSource damageSource = this.copy();
          damageSource.fromBlockSnapshot = blockState;
-diff --git a/net/minecraft/world/level/chunk/storage/RegionFileStorage.java b/net/minecraft/world/level/chunk/storage/RegionFileStorage.java
-index e15c83000686df52bdd4433ee2bf74f7b8e77389..590e28cf188245f36bf729f5c5b93a7c6ffe8011 100644
---- a/net/minecraft/world/level/chunk/storage/RegionFileStorage.java
-+++ b/net/minecraft/world/level/chunk/storage/RegionFileStorage.java
-@@ -302,7 +302,7 @@ public class RegionFileStorage implements AutoCloseable, ca.spottedleaf.moonrise
- 
-     // Paper start
-     private static void printOversizedLog(String msg, Path file, int x, int z) {
--        LOGGER.error("{} ({} - {},{}) Go clean it up to remove this message. /minecraft:tp {} 128 {} - DO NOT REPORT THIS TO PAPER - You may ask for help on Discord, but do not file an issue. These error messages can not be removed.", msg, file.toString().replaceAll(".+[\\\\/]", ""), x, z, x << 4, z << 4);
-+        LOGGER.error("{} ({} - {},{}) Go clean it up to remove this message. /minecraft:tp {} 128 {} - These messages report chunk data inconsistencies; check the affected chunks before reporting a server bug. They cannot be disabled.", msg, file.toString().replaceAll(".+[\\\\/]", ""), x, z, x << 4, z << 4);
-     }
- 
-     private static CompoundTag readOversizedChunk(RegionFile regionfile, ChunkPos chunkCoordinate) throws IOException {

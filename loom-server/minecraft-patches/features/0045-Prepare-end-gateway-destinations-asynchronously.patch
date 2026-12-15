@@ -73,7 +73,7 @@ index 4ac1da84017191eb0d415ff0a4ed934538da985d..ba23dd9e51d1ebcbc05a2fa3341357c3
      protected RenderShape getRenderShape(final BlockState state) {
          return RenderShape.INVISIBLE;
 diff --git a/net/minecraft/world/level/block/entity/TheEndGatewayBlockEntity.java b/net/minecraft/world/level/block/entity/TheEndGatewayBlockEntity.java
-index 0eb38edc4cea67390f998eb5cff4c55146e811d6..9d240f49d418069d4d084e20e9c11967a968aa73 100644
+index 1b55f5fcfd9120569c73a6000708122cd11703f1..33ff166eaf578e76a31f1d8e088fcd6dc87f67d4 100644
 --- a/net/minecraft/world/level/block/entity/TheEndGatewayBlockEntity.java
 +++ b/net/minecraft/world/level/block/entity/TheEndGatewayBlockEntity.java
 @@ -1,6 +1,7 @@
@@ -83,7 +83,7 @@ index 0eb38edc4cea67390f998eb5cff4c55146e811d6..9d240f49d418069d4d084e20e9c11967
 +import java.util.concurrent.CompletableFuture;
  import net.minecraft.core.BlockPos;
  import net.minecraft.core.Direction;
- import net.minecraft.core.HolderLookup;
+ import net.minecraft.core.HolderGetter;
 @@ -9,6 +10,7 @@ import net.minecraft.data.worldgen.features.EndFeatures;
  import net.minecraft.nbt.CompoundTag;
  import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;

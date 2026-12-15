@@ -5,10 +5,10 @@ Subject: [PATCH] Persist proposed player inventories before applying them
 
 
 diff --git a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
-index 73c953bde323bb18726d6ed00bcdb7bc621a7294..26f16adfd0ef8a9b4bd6427434ab232c8dc7287e 100644
+index 6aa7621aa913db9fe7fad5d7243fe44e1d715c70..8f0be2b6bebc2e14e330ea7044a6fba1c62d7fb4 100644
 --- a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
 +++ b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
-@@ -1344,7 +1344,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -1348,7 +1348,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
  
      @Override
      public void loadData() {
@@ -17,7 +17,7 @@ index 73c953bde323bb18726d6ed00bcdb7bc621a7294..26f16adfd0ef8a9b4bd6427434ab232c
              .map(tag -> TagValueInput.create(ProblemReporter.DISCARDING, this.server.getServer().registryAccess(), tag))
              .ifPresent(this.getHandle()::load);
      }
-@@ -1365,6 +1365,18 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -1369,6 +1369,18 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
          return this.server.getHandle().savePlayerDataAsync(this.getHandle());
      }
  
@@ -38,7 +38,7 @@ index 73c953bde323bb18726d6ed00bcdb7bc621a7294..26f16adfd0ef8a9b4bd6427434ab232c
      public void updateInventory() {
 diff --git a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayerInventoryCheckpoint.java b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayerInventoryCheckpoint.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..dc5730b5f46d132d7a25697f669856dece5a3823
+index 0000000000000000000000000000000000000000..865b49bb372f237aeaaff26abb1e9fb535564f05
 --- /dev/null
 +++ b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayerInventoryCheckpoint.java
 @@ -0,0 +1,103 @@
@@ -101,7 +101,7 @@ index 0000000000000000000000000000000000000000..dc5730b5f46d132d7a25697f669856de
 +            if (!item.isEmpty()) inventory.add(new ItemStackWithSlot(slot, item));
 +        }
 +        this.serializedInventory = output.buildResult().getListOrEmpty("Inventory").copy();
-+        if (!problems.isEmpty()) throw new IllegalArgumentException("Inventory contents could not be encoded");
++        if (problems.hasAnyProblems()) throw new IllegalArgumentException("Inventory contents could not be encoded");
 +        if (!this.matchesSource()) throw new IllegalStateException("Player state changed while preparing its inventory checkpoint");
 +    }
 +
@@ -288,7 +288,7 @@ index 0000000000000000000000000000000000000000..7d747204229039b88938be647176a104
 +}
 diff --git a/src/test/java/net/minecraft/server/players/InventoryCheckpointTest.java b/src/test/java/net/minecraft/server/players/InventoryCheckpointTest.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..5249f54210351a10b3af5c1121107386ca742505
+index 0000000000000000000000000000000000000000..a5ef652b85e7359b16d3cc15d1742d1545979ae4
 --- /dev/null
 +++ b/src/test/java/net/minecraft/server/players/InventoryCheckpointTest.java
 @@ -0,0 +1,281 @@
@@ -422,16 +422,16 @@ index 0000000000000000000000000000000000000000..5249f54210351a10b3af5c1121107386
 +    }
 +
 +    @Test void staleSessionsAndDisabledSavingDoNotCallTheProposalFactory() throws Exception {
-+        boolean original = org.spigotmc.SpigotConfig.disablePlayerDataSaving;
++        boolean original = io.papermc.paper.configuration.GlobalConfiguration.get().players.disableSaving;
 +        try (Fixture f = new Fixture()) {
 +            Supplier<InventoryCheckpoint> factory = mock(Supplier.class);
 +            when(f.players.getPlayer(f.id)).thenReturn(null);
 +            assertThrows(CompletionException.class, () -> f.players.applyInventoryCheckpointAsync(f.player, factory).join());
 +            when(f.players.getPlayer(f.id)).thenReturn(f.player);
-+            org.spigotmc.SpigotConfig.disablePlayerDataSaving = true;
++            io.papermc.paper.configuration.GlobalConfiguration.get().players.disableSaving = true;
 +            assertThrows(CompletionException.class, () -> f.players.applyInventoryCheckpointAsync(f.player, factory).join());
 +            verifyNoInteractions(factory); assertTrue(f.io.isEmpty());
-+        } finally { org.spigotmc.SpigotConfig.disablePlayerDataSaving = original; }
++        } finally { io.papermc.paper.configuration.GlobalConfiguration.get().players.disableSaving = original; }
 +    }
 +
 +    @Test void shutdownFinishesOwnerContinuationsBeforePluginDisableAndKeepsOrdinarySavesAvailable() throws Exception {
@@ -821,7 +821,7 @@ index 0000000000000000000000000000000000000000..c0e9b01c73022cd19fa70d6b0aac5409
 +    }
 +}
 diff --git a/src/test/java/org/bukkit/craftbukkit/entity/CraftPlayerSaveTest.java b/src/test/java/org/bukkit/craftbukkit/entity/CraftPlayerSaveTest.java
-index 4197905f84d7c2cfe11d7ee22dfa3a11c8f0cc23..08e1a893412032d1ffd534f447a0e6b1435501ed 100644
+index f6c062d1037bb3b756593470df6f8c060b756dd6..4f5130152a6b4c5e5e141ae0ba89a44b3a8439ee 100644
 --- a/src/test/java/org/bukkit/craftbukkit/entity/CraftPlayerSaveTest.java
 +++ b/src/test/java/org/bukkit/craftbukkit/entity/CraftPlayerSaveTest.java
 @@ -31,6 +31,16 @@ public class CraftPlayerSaveTest {

@@ -6,7 +6,7 @@ Subject: [PATCH] Reuse collision traversal state
 Reuse collision visitors and bounds within an owner context instead of allocating equivalent traversal state for each query.
 
 diff --git a/ca/spottedleaf/moonrise/patches/collisions/CollisionUtil.java b/ca/spottedleaf/moonrise/patches/collisions/CollisionUtil.java
-index 54b2492c3ab6bf9ff52cec53dc4635f725f9eb4f..6d90d60ab619843764abd68352ae8367c0bad537 100644
+index 11d4f2d5caba52b492b8e130faa4701f3980b0f1..58b9524eccea8364a2fbc21bd86702d864e5d42b 100644
 --- a/ca/spottedleaf/moonrise/patches/collisions/CollisionUtil.java
 +++ b/ca/spottedleaf/moonrise/patches/collisions/CollisionUtil.java
 @@ -2013,16 +2013,21 @@ public final class CollisionUtil {
@@ -44,10 +44,10 @@ index 54b2492c3ab6bf9ff52cec53dc4635f725f9eb4f..6d90d60ab619843764abd68352ae8367
                                          }
                                      }
 diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
-index c878ecd9a52653e87643f6180988da5a93e85ffe..c8d1867229087ef1a6b3c93ffa47d86a11297439 100644
+index 2a59c1d3c57578023c6569c44211cb5a7706f121..24748b83da2539519e184a99178135de15f3829c 100644
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
-@@ -443,6 +443,7 @@ public abstract class Entity
+@@ -438,6 +438,7 @@ public abstract class Entity
      private final LongSet visitedBlocks = new LongOpenHashSet();
      protected final InsideBlockEffectApplier.StepBasedCollector insideEffectCollector = new InsideBlockEffectApplier.StepBasedCollector();
      protected final InterpolationHandler interpolationHandler;
@@ -55,7 +55,7 @@ index c878ecd9a52653e87643f6180988da5a93e85ffe..c8d1867229087ef1a6b3c93ffa47d86a
      private CustomData customData = CustomData.EMPTY;
      // CraftBukkit start
      public boolean persist = true;
-@@ -1666,11 +1667,13 @@ public abstract class Entity
+@@ -1649,11 +1650,13 @@ public abstract class Entity
              }
  
              BlockState belowState = this.level().getBlockState(getOnPos);
@@ -74,7 +74,7 @@ index c878ecd9a52653e87643f6180988da5a93e85ffe..c8d1867229087ef1a6b3c93ffa47d86a
          } else {
              int xTruncated = Mth.floor(this.position.x);
              int yTruncatedBelow = Mth.floor(this.position.y - offset);
-@@ -1741,6 +1744,37 @@ public abstract class Entity
+@@ -1724,6 +1727,37 @@ public abstract class Entity
          return colliders.isEmpty() ? maxDistance : -Shapes.collide(Direction.Axis.Y, aabb, colliders, -maxDistance);
      }
  
@@ -112,7 +112,7 @@ index c878ecd9a52653e87643f6180988da5a93e85ffe..c8d1867229087ef1a6b3c93ffa47d86a
      private Vec3 collide(final Vec3 movement) {
          // Paper start - optimise collisions
          final boolean xZero = movement.x == 0.0;
-@@ -1751,71 +1785,73 @@ public abstract class Entity
+@@ -1734,71 +1768,73 @@ public abstract class Entity
          }
  
          final AABB currentBox = this.getBoundingBox();
@@ -187,10 +187,10 @@ index c878ecd9a52653e87643f6180988da5a93e85ffe..c8d1867229087ef1a6b3c93ffa47d86a
 -        final double stepHeight;
 +            final double stepHeight;
  
--        if ((!collidedDownwards && !this.onGround) || (!collidedX && !collidedZ) || (stepHeight = (double)this.maxUpStep()) <= 0.0) {
+-        if ((!collidedDownwards && !this.onGround()) || (!collidedX && !collidedZ) || (stepHeight = (double)this.maxUpStep()) <= 0.0) {
 -            return collided;
 -        }
-+            if ((!collidedDownwards && !this.onGround) || (!collidedX && !collidedZ) || (stepHeight = (double)this.maxUpStep()) <= 0.0) {
++            if ((!collidedDownwards && !this.onGround()) || (!collidedX && !collidedZ) || (stepHeight = (double)this.maxUpStep()) <= 0.0) {
 +                return collided;
 +            }
  
@@ -239,7 +239,7 @@ index c878ecd9a52653e87643f6180988da5a93e85ffe..c8d1867229087ef1a6b3c93ffa47d86a
          // Paper end - optimise collisions
      }
  
-@@ -1966,55 +2002,116 @@ public abstract class Entity
+@@ -1949,58 +1985,119 @@ public abstract class Entity
          boolean movedFar = from.distanceToSqr(to) > Mth.square(0.9999900000002526);
          boolean debugEntityBlockIntersections = this.level instanceof ServerLevel serverLevel
              && serverLevel.getServer().debugSubscribers().hasAnySubscriberFor(DebugSubscriptions.ENTITY_BLOCK_INTERSECTIONS);
@@ -338,26 +338,29 @@ index c878ecd9a52653e87643f6180988da5a93e85ffe..c8d1867229087ef1a6b3c93ffa47d86a
 +                    VoxelShape intersectShape = state.getEntityInsideCollisionShape(Entity.this.level(), blockIntersection, Entity.this);
                      boolean insideBlock = intersectShape == Shapes.block()
 -                        || this.collidedWithShapeMovingFrom(from, to, intersectShape.move(new Vec3(blockIntersection)).toAabbs());
--                    boolean insideFluid = this.collidedWithFluid(state.getFluidState(), blockIntersection, from, to);
--                    if ((insideBlock || insideFluid) && visitedBlocks.add(blockIntersection.asLong())) {
 +                        || Entity.this.collidedWithShapeMovingFrom(this.from, this.to, intersectShape.move(new Vec3(blockIntersection)).toAabbs());
-+                    boolean insideFluid = Entity.this.collidedWithFluid(state.getFluidState(), blockIntersection, this.from, this.to);
+                     FluidState fluidState = state.getFluidState();
+-                    boolean insideFluid = this.collidedWithFluid(fluidState, blockIntersection, from, to);
+-                    if ((insideBlock || insideFluid) && visitedBlocks.add(blockIntersection.asLong())) {
++                    boolean insideFluid = Entity.this.collidedWithFluid(fluidState, blockIntersection, this.from, this.to);
 +                    if ((insideBlock || insideFluid) && this.visitedBlocks.add(blockIntersection.asLong())) {
                          if (insideBlock) {
                              try {
 -                                boolean isPrecise = movedFar || deflatedBoundingBoxAtTarget.intersects(blockIntersection);
 -                                effectCollector.advanceStep(iteration, blockIntersection); // Paper - track position inside effect was triggered on
 -                                state.entityInside(this.level(), blockIntersection, this, effectCollector, isPrecise);
--                                this.onInsideBlock(state);
+-                                BooleanSupplier centerPassedThroughBlock = () -> intersectShape.clip(from, to, blockIntersection) != null;
+-                                this.onInsideBlock(state, centerPassedThroughBlock);
 +                                boolean isPrecise = this.movedFar || this.deflatedBoundingBoxAtTarget.intersects(blockIntersection);
 +                                this.effectCollector.advanceStep(iteration, blockIntersection); // Paper - track position inside effect was triggered on
 +                                state.entityInside(Entity.this.level(), blockIntersection, Entity.this, this.effectCollector, isPrecise);
-+                                Entity.this.onInsideBlock(state);
++                                BooleanSupplier centerPassedThroughBlock = () -> intersectShape.clip(this.from, this.to, blockIntersection) != null;
++                                Entity.this.onInsideBlock(state, centerPassedThroughBlock);
                              } catch (Throwable t) {
                                  CrashReport report = CrashReport.forThrowable(t, "Colliding entity with block");
                                  CrashReportCategory category = report.addCategory("Block being collided with");
--                                CrashReportCategory.populateBlockDetails(category, this.level(), blockIntersection, state);
-+                                CrashReportCategory.populateBlockDetails(category, Entity.this.level(), blockIntersection, state);
+-                                CrashReportUtil.populateBlockDetails(category, this.level(), blockIntersection, state);
++                                CrashReportUtil.populateBlockDetails(category, Entity.this.level(), blockIntersection, state);
                                  CrashReportCategory entityCategory = report.addCategory("Entity being checked for collision");
 -                                this.fillCrashReportCategory(entityCategory);
 +                                Entity.this.fillCrashReportCategory(entityCategory);
@@ -367,9 +370,11 @@ index c878ecd9a52653e87643f6180988da5a93e85ffe..c8d1867229087ef1a6b3c93ffa47d86a
  
                          if (insideFluid) {
 -                            effectCollector.advanceStep(iteration, blockIntersection); // Paper - track position inside effect was triggered on
--                            state.getFluidState().entityInside(this.level(), blockIntersection, this, effectCollector);
+-                            this.fluidInteraction.visitedFluidDuringMovement(fluidState.getType());
+-                            fluidState.entityInside(this.level(), blockIntersection, this, effectCollector);
 +                            this.effectCollector.advanceStep(iteration, blockIntersection); // Paper - track position inside effect was triggered on
-+                            state.getFluidState().entityInside(Entity.this.level(), blockIntersection, Entity.this, this.effectCollector);
++                            Entity.this.fluidInteraction.visitedFluidDuringMovement(fluidState.getType());
++                            fluidState.entityInside(Entity.this.level(), blockIntersection, Entity.this, this.effectCollector);
                          }
  
 -                        if (debugEntityBlockIntersections) {
@@ -381,7 +386,7 @@ index c878ecd9a52653e87643f6180988da5a93e85ffe..c8d1867229087ef1a6b3c93ffa47d86a
                          }
  
                          return true;
-@@ -2023,7 +2120,7 @@ public abstract class Entity
+@@ -2009,7 +2106,7 @@ public abstract class Entity
                      }
                  }
              }
@@ -390,7 +395,7 @@ index c878ecd9a52653e87643f6180988da5a93e85ffe..c8d1867229087ef1a6b3c93ffa47d86a
      }
  
      private void debugBlockIntersection(final ServerLevel level, final BlockPos pos, final boolean insideBlock, final boolean insideFluid) {
-@@ -3173,21 +3270,30 @@ public abstract class Entity
+@@ -3186,21 +3283,30 @@ public abstract class Entity
          }
  
          // Paper start - optimise collisions
@@ -430,7 +435,7 @@ index c878ecd9a52653e87643f6180988da5a93e85ffe..c8d1867229087ef1a6b3c93ffa47d86a
  
          final int minChunkX = minBlockX >> 4;
          final int minChunkY = minBlockY >> 4;
-@@ -3254,16 +3360,24 @@ public abstract class Entity
+@@ -3267,16 +3373,24 @@ public abstract class Entity
                                      continue;
                                  }
  
@@ -457,7 +462,7 @@ index c878ecd9a52653e87643f6180988da5a93e85ffe..c8d1867229087ef1a6b3c93ffa47d86a
                                  if (ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.voxelShapeIntersectNoEmpty(collisionShape, toCollide)) {
                                      return true;
                                  }
-@@ -4865,18 +4979,37 @@ public abstract class Entity
+@@ -4887,18 +5001,37 @@ public abstract class Entity
                  maxX = bb.maxX,
                  maxY = bb.maxY,
                  maxZ = bb.maxZ;

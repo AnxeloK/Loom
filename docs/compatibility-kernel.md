@@ -4,19 +4,27 @@ Loom uses a compatibility layer to route plugin work without dropping owner-doma
 
 ## Commands
 
-```text
-/loom compatibility
-/loom compatibility json
-/loom tps
-```
+All views require `bukkit.command.tps`. Press Tab after `/loom ` for commands, after `/loom plugins ` for recorded plugin names, or after `/loom compatibility ` for `json`.
 
-Use the normal output while investigating a server. Use JSON when you need to compare captures, attach evidence to an issue, or retain structured diagnostics.
+| Command | What it shows |
+| --- | --- |
+| `/loom` or `/loom tps` | Tick rates, recent tick times, process usage, routing modes and failure counts |
+| `/loom help` | Command suggestions you can select in chat |
+| `/loom regions` | Active regions, scheduled tasks, queued messages, the largest nonempty mailbox and lifetime deferrals |
+| `/loom plugins` | Up to five plugins ranked by total callback time since startup |
+| `/loom plugins <name>` | One plugin's routing mode, callback time, waits, violations, latest escalation reason and three most expensive events |
+| `/loom compatibility` | The detailed plugin, event and barrier report |
+| `/loom compatibility json` | A structured report for comparing captures or attaching to an issue |
+
+The plugin list includes profiles Loom has recorded. A routing mode describes how Loom handles callbacks. Use violation counters and the log to check for errors. Callback totals include time spent waiting during dispatch and grow with event frequency. Compare two captures around the action you want to measure.
+
+Queued tasks include future work. Check whether deferrals or budget skips rise while a queue stays large before treating it as a delay.
 
 ## What Loom records
 
 | Signal | Interpretation |
 | --- | --- |
-| Callback time | Time spent running a plugin's listener code. |
+| Callback time | Elapsed time dispatching a plugin's listeners, including waits. |
 | Owner handoff time | Time spent waiting for work to reach the owner domain that can run it. |
 | Barrier time | Time spent in an eligible compatibility bridge. |
 | Ordered or transaction work | Events that need ordering, cancellation, or mutation tracking. |

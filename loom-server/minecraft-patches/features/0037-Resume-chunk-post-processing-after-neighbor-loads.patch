@@ -5,10 +5,10 @@ Subject: [PATCH] Resume chunk post-processing after neighbor loads
 
 
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
-index 784bcd598d6482316783f62785dd081f16a6e4c6..ee186e3976565697955950117fe4cd3f94dd3a79 100644
+index f3142f03d10ce3a2aaabeee578fc870a1a8ebcc4..37d9bb4d09bc4c044941ba926760f48726a18c68 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/player/RegionizedPlayerChunkLoader.java
-@@ -1491,8 +1491,14 @@ public final class RegionizedPlayerChunkLoader {
+@@ -1487,8 +1487,14 @@ public final class RegionizedPlayerChunkLoader {
                          break;
                      }
                      final long postProcessStart = diagnostics == null && phaseBudget == null ? 0L : System.nanoTime();
@@ -25,10 +25,10 @@ index 784bcd598d6482316783f62785dd081f16a6e4c6..ee186e3976565697955950117fe4cd3f
                          ++diagnostics.postProcessedChunks;
                          diagnostics.postProcessNanos += postProcessDone - postProcessStart;
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/NewChunkHolder.java b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/NewChunkHolder.java
-index 7a0006f9b56d1e43b06f9f7452e1b5bb0ec53e72..5a9c1341723fe0244d85c154df2c1300086ffd0c 100644
+index fbd881c0c96c940223614c7e07847555ab7b63f7..e3c49dda5b1d38b0deefdbb9e528a748b00ce853 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/NewChunkHolder.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/NewChunkHolder.java
-@@ -1194,6 +1194,10 @@ public final class NewChunkHolder {
+@@ -1199,6 +1199,10 @@ public final class NewChunkHolder {
          this.currentFullChunkStatus = to;
      }
  
@@ -39,7 +39,7 @@ index 7a0006f9b56d1e43b06f9f7452e1b5bb0ec53e72..5a9c1341723fe0244d85c154df2c1300
      // only to be called on the main thread, no locks need to be held
      public boolean handleFullStatusChange(final List<NewChunkHolder> changedFullStatus) {
          TickThread.ensureTickThread(this.world, this.chunkX, this.chunkZ, "Cannot update full status thread off-main");
-@@ -1256,6 +1260,9 @@ public final class NewChunkHolder {
+@@ -1262,6 +1266,9 @@ public final class NewChunkHolder {
                      }
  
                      if (!current.isOrAfter(FullChunkStatus.BLOCK_TICKING) && pending.isOrAfter(FullChunkStatus.BLOCK_TICKING)) {
@@ -50,10 +50,10 @@ index 7a0006f9b56d1e43b06f9f7452e1b5bb0ec53e72..5a9c1341723fe0244d85c154df2c1300
                          this.changeEntityChunkStatus(FullChunkStatus.BLOCK_TICKING);
                          PlatformHooks.get().onChunkTicking(chunk, this.vanillaChunkHolder);
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index bb9a189de8ebff446ae9d2f53924d490ca57ec45..b166c3483331c7db975379e5ee9a51d712b88232 100644
+index ce8e2a697ff9934f253b67b499ff58ee7d84a42c..132c9e0d39ca2892cbaa6959214f0ad37b1f5bde 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -2163,6 +2163,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2175,6 +2175,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
                  net.minecraft.server.threading.TickRegions.pushLevelContext(level);
  
              try {
@@ -194,10 +194,10 @@ index ffc7103102639214c60201a213df3ad042a05c85..0b4f17076ea84112c6ae5b93865f0825
              level,
              owner.chunkX(),
 diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/world/level/chunk/LevelChunk.java
-index ff5dde4a8ca50e9bcfcb58914ea2c4a57ff5250f..c5b04accb2aba5a83fa352775c0539ef69958cdd 100644
+index 22475b22c3fa81b89aca0478c8be69effef0c3e3..92208e492b68dae8ed85a0865f10e306b812aaca 100644
 --- a/net/minecraft/world/level/chunk/LevelChunk.java
 +++ b/net/minecraft/world/level/chunk/LevelChunk.java
-@@ -11,6 +11,8 @@ import java.util.Collections;
+@@ -11,6 +11,8 @@ import java.util.HashMap;
  import java.util.List;
  import java.util.Map;
  import java.util.Map.Entry;

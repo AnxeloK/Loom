@@ -5,18 +5,18 @@ Subject: [PATCH] Order explicit player checkpoints with lifecycle saves
 
 
 diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
-index f189cfa92c2d67a193820ec0928c34c630af9417..421020e3f35323d385b88098272921ef959cda94 100644
+index bb072d0cd1269cb16177fe4071a4a49ee2fc4ee0..b5d18a753d00767047556360a29821acaa26ae10 100644
 --- a/net/minecraft/server/players/PlayerList.java
 +++ b/net/minecraft/server/players/PlayerList.java
 @@ -118,6 +118,7 @@ public abstract class PlayerList {
      private final List<ServerPlayer> players = new java.util.concurrent.CopyOnWriteArrayList(); // CraftBukkit - ArrayList -> CopyOnWriteArrayList: Iterator safety
-     private final Map<UUID, ServerPlayer> playersByUUID = Maps.newHashMap();
+     private final Map<UUID, ServerPlayer> playersByUUID = new HashMap<>();
      private final PlayerSaveQueue playerSaveQueue = new PlayerSaveQueue(); // Loom - keep async autosaves ordered with logout and shutdown
 +    private final java.util.concurrent.Semaphore pluginPlayerSaves = new java.util.concurrent.Semaphore(64);
-     private final Map<NameAndId, PermissionLevel> playerPermissions = Maps.newHashMap();
      private final UserBanList bans;
      private final IpBanList ipBans;
-@@ -625,6 +626,47 @@ public abstract class PlayerList {
+     private final ServerOpList ops;
+@@ -624,6 +625,47 @@ public abstract class PlayerList {
          );
      }
  
@@ -35,7 +35,7 @@ index f189cfa92c2d67a193820ec0928c34c630af9417..421020e3f35323d385b88098272921ef
 +                net.minecraft.server.threading.runtime.OwnerDomainExecutor.player(player, "capture-plugin-player-save"),
 +                () -> {
 +                    if (this.getPlayer(player.getUUID()) != player) throw new IllegalStateException("Player session is no longer current");
-+                    if (org.spigotmc.SpigotConfig.disablePlayerDataSaving) throw new IllegalStateException("Player saving is disabled");
++                    if (io.papermc.paper.configuration.GlobalConfiguration.get().players.disableSaving) throw new IllegalStateException("Player saving is disabled");
 +                    final PlayerDataStorage.PendingSave captured = this.playerIo.captureSave(player);
 +                    if (captured == null) throw new IllegalStateException("Player data could not be captured");
 +                    return this.playerSaveQueue.submit(player.getUUID(), () ->
@@ -65,7 +65,7 @@ index f189cfa92c2d67a193820ec0928c34c630af9417..421020e3f35323d385b88098272921ef
          net.minecraft.server.threading.runtime.OwnerDomainExecutor.awaitCooperatively(
              this.playerSaveQueue.drain().handle((ignored, failure) -> {
 diff --git a/net/minecraft/world/level/storage/PlayerDataStorage.java b/net/minecraft/world/level/storage/PlayerDataStorage.java
-index ee82a06da534d052540408ba61218ce2961a8f05..a7006e6c0d8fe135aa2c42dc7b3e758a82487807 100644
+index 72129ecaaf32f3508a04217714ae40c731c1ae6d..4f09cc26fca425bbf7d4fa30fe86e86f3f5fa790 100644
 --- a/net/minecraft/world/level/storage/PlayerDataStorage.java
 +++ b/net/minecraft/world/level/storage/PlayerDataStorage.java
 @@ -64,6 +64,39 @@ public class PlayerDataStorage {

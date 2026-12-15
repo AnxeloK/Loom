@@ -5,10 +5,10 @@ Subject: [PATCH] Resolve prepared respawn choices before transfer
 
 
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index db30cf66daae65007f8d47d499270cffc20e9279..312eacce10cacb11f78f443285b5cc700f09553b 100644
+index 914cda97e3e808e3848a6238c0886657360a7242..9b3489871001b950761702da094fb840acb3cd63 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
-@@ -1486,13 +1486,13 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1538,13 +1538,13 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
                  respawnPosAngle.pitch(),
                  postTeleportTransition
              );
@@ -24,7 +24,7 @@ index db30cf66daae65007f8d47d499270cffc20e9279..312eacce10cacb11f78f443285b5cc70
          });
      }
  
-@@ -1520,7 +1520,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1572,7 +1572,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
                  );
                  return this.resolveRespawnDecisionAsync(
                      respawnLevel, spawnPosition, 0,
@@ -33,7 +33,7 @@ index db30cf66daae65007f8d47d499270cffc20e9279..312eacce10cacb11f78f443285b5cc70
                  );
              });
          });
-@@ -1574,49 +1574,91 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1626,49 +1626,91 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      }
  
      private @Nullable RespawnResult completeRespawnResult(
@@ -156,7 +156,7 @@ index db30cf66daae65007f8d47d499270cffc20e9279..312eacce10cacb11f78f443285b5cc70
      }
  
      public boolean isReceivingWaypoints() {
-@@ -1704,7 +1746,14 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1756,7 +1798,14 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
              Runnable consumeAnchorCharge = null; // Paper - Fix SPIGOT-5989 (don't use charge until after respawn event)
              Optional<Vec3> standUpPosition = RespawnAnchorBlock.findStandUpPosition(EntityTypes.PLAYER, level, pos);
              if (!forced && consumeSpawnBlock && standUpPosition.isPresent()) {

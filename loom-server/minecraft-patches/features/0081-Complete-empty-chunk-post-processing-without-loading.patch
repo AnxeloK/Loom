@@ -6,7 +6,7 @@ Subject: [PATCH] Complete empty chunk post-processing without loading
 
 
 diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/world/level/chunk/LevelChunk.java
-index 1b69574c832edf30f8d87929a445adc5197f5da4..68135ed0c0cb668f6b503fcb67cd268b01fb5fb4 100644
+index 8081fca1a0397afb706806aaf459f238acd1930d..a02556f3b7f41d740350ace63abef38474824dc9 100644
 --- a/net/minecraft/world/level/chunk/LevelChunk.java
 +++ b/net/minecraft/world/level/chunk/LevelChunk.java
 @@ -160,6 +160,22 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot

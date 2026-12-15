@@ -6,7 +6,7 @@ Subject: [PATCH] Confine parallel tick state
 Move hopper and entity tick scratch state out of shared mutable fields so independent region workers do not race.
 
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup.java b/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup.java
-index fd73bbb06ccd8bf8db941fc4bb96599ee03f6930..657bc2b47ed5833a6c8f31cbcdc9297734a7659e 100644
+index 853faac810c0f0f27dd88c7d615ec74e57491741..505108c328cb2dc194e3a60bccd36df4caefc5ee 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup.java
 @@ -237,7 +237,14 @@ public abstract class EntityLookup implements LevelEntityGetter<Entity> {
@@ -44,43 +44,43 @@ index fd73bbb06ccd8bf8db941fc4bb96599ee03f6930..657bc2b47ed5833a6c8f31cbcdc92977
              EntityLookup.this.removeEntityCallback(entity);
  
 diff --git a/io/papermc/paper/entity/activation/ActivationRange.java b/io/papermc/paper/entity/activation/ActivationRange.java
-index 1956b02ba18a39ec5987a5e8dc1a1b970b640ec6..58e67d0663a9528b5a651666876700878d5b67c5 100644
+index eac31aef8188c5e041a20ebdad61b3f833556b24..ecfbdb4e8278cbf4c218618702538505c4cd16a2 100644
 --- a/io/papermc/paper/entity/activation/ActivationRange.java
 +++ b/io/papermc/paper/entity/activation/ActivationRange.java
-@@ -40,6 +40,7 @@ import net.minecraft.world.phys.AABB;
- import org.spigotmc.SpigotWorldConfig;
+@@ -39,6 +39,7 @@ import net.minecraft.world.level.Level;
+ import net.minecraft.world.phys.AABB;
  import java.util.List;
  import java.util.Set;
 +import java.util.concurrent.atomic.AtomicInteger;
  
  public final class ActivationRange {
  
-@@ -66,30 +67,46 @@ public final class ActivationRange {
-         final SpigotWorldConfig config = world.spigotConfig;
+@@ -65,30 +66,46 @@ public final class ActivationRange {
+         final io.papermc.paper.configuration.WorldConfiguration config = world.paperConfig();
          final long inactiveFor = currentTick(entity) - entity.activatedTick;
          if (entity.activationType == ActivationType.VILLAGER) {
--            if (inactiveFor > config.wakeUpInactiveVillagersEvery && world.wakeupInactiveRemainingVillagers > 0) {
+-            if (inactiveFor > config.entities.activationRange.wakeUpInactive.villagersEvery && world.wakeupInactiveRemainingVillagers > 0) {
 -                world.wakeupInactiveRemainingVillagers--;
-+            if (inactiveFor > config.wakeUpInactiveVillagersEvery && consumeWakeup(world.wakeupInactiveRemainingVillagers)) {
-                 return config.wakeUpInactiveVillagersFor;
++            if (inactiveFor > config.entities.activationRange.wakeUpInactive.villagersEvery && consumeWakeup(world.wakeupInactiveRemainingVillagers)) {
+                 return config.entities.activationRange.wakeUpInactive.villagersFor;
              }
          } else if (entity.activationType == ActivationType.ANIMAL) {
--            if (inactiveFor > config.wakeUpInactiveAnimalsEvery && world.wakeupInactiveRemainingAnimals > 0) {
+-            if (inactiveFor > config.entities.activationRange.wakeUpInactive.animalsEvery && world.wakeupInactiveRemainingAnimals > 0) {
 -                world.wakeupInactiveRemainingAnimals--;
-+            if (inactiveFor > config.wakeUpInactiveAnimalsEvery && consumeWakeup(world.wakeupInactiveRemainingAnimals)) {
-                 return config.wakeUpInactiveAnimalsFor;
++            if (inactiveFor > config.entities.activationRange.wakeUpInactive.animalsEvery && consumeWakeup(world.wakeupInactiveRemainingAnimals)) {
+                 return config.entities.activationRange.wakeUpInactive.animalsFor;
              }
          } else if (entity.activationType == ActivationType.FLYING_MONSTER) {
--            if (inactiveFor > config.wakeUpInactiveFlyingEvery && world.wakeupInactiveRemainingFlying > 0) {
+-            if (inactiveFor > config.entities.activationRange.wakeUpInactive.flyingMonstersEvery && world.wakeupInactiveRemainingFlying > 0) {
 -                world.wakeupInactiveRemainingFlying--;
-+            if (inactiveFor > config.wakeUpInactiveFlyingEvery && consumeWakeup(world.wakeupInactiveRemainingFlying)) {
-                 return config.wakeUpInactiveFlyingFor;
++            if (inactiveFor > config.entities.activationRange.wakeUpInactive.flyingMonstersEvery && consumeWakeup(world.wakeupInactiveRemainingFlying)) {
+                 return config.entities.activationRange.wakeUpInactive.flyingMonstersFor;
              }
          } else if (entity.activationType == ActivationType.MONSTER || entity.activationType == ActivationType.RAIDER) {
--            if (inactiveFor > config.wakeUpInactiveMonstersEvery && world.wakeupInactiveRemainingMonsters > 0) {
+-            if (inactiveFor > config.entities.activationRange.wakeUpInactive.monstersEvery && world.wakeupInactiveRemainingMonsters > 0) {
 -                world.wakeupInactiveRemainingMonsters--;
-+            if (inactiveFor > config.wakeUpInactiveMonstersEvery && consumeWakeup(world.wakeupInactiveRemainingMonsters)) {
-                 return config.wakeUpInactiveMonstersFor;
++            if (inactiveFor > config.entities.activationRange.wakeUpInactive.monstersEvery && consumeWakeup(world.wakeupInactiveRemainingMonsters)) {
+                 return config.entities.activationRange.wakeUpInactive.monstersFor;
              }
          }
          return -1;
@@ -111,22 +111,22 @@ index 1956b02ba18a39ec5987a5e8dc1a1b970b640ec6..58e67d0663a9528b5a65166687670087
  
      /**
       * These entities are excluded from Activation range checks.
-@@ -137,10 +154,10 @@ public final class ActivationRange {
-         final int waterActivationRange = world.spigotConfig.waterActivationRange;
-         final int flyingActivationRange = world.spigotConfig.flyingMonsterActivationRange;
-         final int villagerActivationRange = world.spigotConfig.villagerActivationRange;
--        world.wakeupInactiveRemainingAnimals = Math.min(world.wakeupInactiveRemainingAnimals + 1, world.spigotConfig.wakeUpInactiveAnimals);
--        world.wakeupInactiveRemainingVillagers = Math.min(world.wakeupInactiveRemainingVillagers + 1, world.spigotConfig.wakeUpInactiveVillagers);
--        world.wakeupInactiveRemainingMonsters = Math.min(world.wakeupInactiveRemainingMonsters + 1, world.spigotConfig.wakeUpInactiveMonsters);
--        world.wakeupInactiveRemainingFlying = Math.min(world.wakeupInactiveRemainingFlying + 1, world.spigotConfig.wakeUpInactiveFlying);
-+        replenishWakeups(world.wakeupInactiveRemainingAnimals, world.spigotConfig.wakeUpInactiveAnimals);
-+        replenishWakeups(world.wakeupInactiveRemainingVillagers, world.spigotConfig.wakeUpInactiveVillagers);
-+        replenishWakeups(world.wakeupInactiveRemainingMonsters, world.spigotConfig.wakeUpInactiveMonsters);
-+        replenishWakeups(world.wakeupInactiveRemainingFlying, world.spigotConfig.wakeUpInactiveFlying);
+@@ -136,10 +153,10 @@ public final class ActivationRange {
+         final int waterActivationRange = world.paperConfig().entities.activationRange.water;
+         final int flyingActivationRange = world.paperConfig().entities.activationRange.flyingMonsters;
+         final int villagerActivationRange = world.paperConfig().entities.activationRange.villagers;
+-        world.wakeupInactiveRemainingAnimals = Math.min(world.wakeupInactiveRemainingAnimals + 1, world.paperConfig().entities.activationRange.wakeUpInactive.animalsMaxPerTick);
+-        world.wakeupInactiveRemainingVillagers = Math.min(world.wakeupInactiveRemainingVillagers + 1, world.paperConfig().entities.activationRange.wakeUpInactive.villagersMaxPerTick);
+-        world.wakeupInactiveRemainingMonsters = Math.min(world.wakeupInactiveRemainingMonsters + 1, world.paperConfig().entities.activationRange.wakeUpInactive.monstersMaxPerTick);
+-        world.wakeupInactiveRemainingFlying = Math.min(world.wakeupInactiveRemainingFlying + 1, world.paperConfig().entities.activationRange.wakeUpInactive.flyingMonstersMaxPerTick);
++        replenishWakeups(world.wakeupInactiveRemainingAnimals, world.paperConfig().entities.activationRange.wakeUpInactive.animalsMaxPerTick);
++        replenishWakeups(world.wakeupInactiveRemainingVillagers, world.paperConfig().entities.activationRange.wakeUpInactive.villagersMaxPerTick);
++        replenishWakeups(world.wakeupInactiveRemainingMonsters, world.paperConfig().entities.activationRange.wakeUpInactive.monstersMaxPerTick);
++        replenishWakeups(world.wakeupInactiveRemainingFlying, world.paperConfig().entities.activationRange.wakeUpInactive.flyingMonstersMaxPerTick);
  
          int maxRange = Math.max(monsterActivationRange, animalActivationRange);
          maxRange = Math.max(maxRange, raiderActivationRange);
-@@ -157,23 +174,28 @@ public final class ActivationRange {
+@@ -156,23 +173,28 @@ public final class ActivationRange {
              }
  
              final int worldHeight = world.getHeight();
@@ -165,7 +165,7 @@ index 1956b02ba18a39ec5987a5e8dc1a1b970b640ec6..58e67d0663a9528b5a65166687670087
              }
          }
      }
-@@ -183,14 +205,57 @@ public final class ActivationRange {
+@@ -182,14 +204,57 @@ public final class ActivationRange {
       *
       * @param entity
       */
@@ -226,10 +226,10 @@ index 1956b02ba18a39ec5987a5e8dc1a1b970b640ec6..58e67d0663a9528b5a65166687670087
              }
          }
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index d69f36c1103baa91dae8880aef5b6d3477915a3e..e1fcad4540cfb80add3881b16eccb7c24ff3cb16 100644
+index 84789b01c930be3fda9f4028c6a40a33ecef341a..4dc2b1d07268284d90430b2132e87c318a3d4d78 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -1999,7 +1999,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2011,7 +2011,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
              level.hasPhysicsEvent = org.bukkit.event.block.BlockPhysicsEvent.getHandlerList().getRegisteredListeners().length > 0; // Paper - BlockPhysicsEvent
              level.hasEntityMoveEvent = io.papermc.paper.event.entity.EntityMoveEvent.getHandlerList().getRegisteredListeners().length > 0; // Paper - Add EntityMoveEvent
              level.updateLagCompensationTick(); // Paper - lag compensation
@@ -239,7 +239,7 @@ index d69f36c1103baa91dae8880aef5b6d3477915a3e..e1fcad4540cfb80add3881b16eccb7c2
          }
          net.minecraft.server.threading.TickRegions.tickWorldsInParallel(parallelLevels, level -> {
 diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
-index d9737f6128c0819fbf3b6f89add431ce6d2582e3..e25eebd203ed32c8708b16524cdcaa3a411e9cc8 100644
+index b05ed454bf9c2aa7eec7b04aee4477963610bfae..513dc3d1ea6bb08824169694692df5c7b1ee9cff 100644
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
 @@ -175,31 +175,114 @@ public abstract class Entity
@@ -371,10 +371,10 @@ index d9737f6128c0819fbf3b6f89add431ce6d2582e3..e25eebd203ed32c8708b16524cdcaa3a
      public org.bukkit.event.entity.CreatureSpawnEvent.@Nullable SpawnReason spawnReason; // Paper - Entity#getEntitySpawnReason
  
 diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
-index c78f4048805b613497d2da67207f9720a34a5e21..4ed9d1548211a3bea0f569c795740a3493b30a93 100644
+index 7eb308eb01d7a83148d6181eb9fbe9b66fa17cc7..1b38f397138a2b2b99c0d8761d0645732a3e42ca 100644
 --- a/net/minecraft/world/level/Level.java
 +++ b/net/minecraft/world/level/Level.java
-@@ -156,10 +156,10 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -153,10 +153,10 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
      public List<net.minecraft.world.entity.item.ItemEntity> captureDrops;
      public final it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap<SpawnCategory> ticksPerSpawnCategory = new it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap<>();
      // Paper start - EAR 2
@@ -388,8 +388,8 @@ index c78f4048805b613497d2da67207f9720a34a5e21..4ed9d1548211a3bea0f569c795740a34
 +    public final java.util.concurrent.atomic.AtomicInteger wakeupInactiveRemainingVillagers = new java.util.concurrent.atomic.AtomicInteger();
      // Paper end - EAR 2
      public boolean populating;
-     public final org.spigotmc.SpigotWorldConfig spigotConfig; // Spigot
-@@ -172,6 +172,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+     public int currentPrimedTnt = 0; // Paper - max TNT per tick; reset each tick
+@@ -169,6 +169,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
  
      public static @Nullable BlockPos lastPhysicsProblem; // Spigot
      public final Map<ServerExplosion.CacheKey, Float> explosionDensityCache = new java.util.HashMap<>(); // Paper - Optimize explosions
@@ -398,7 +398,7 @@ index c78f4048805b613497d2da67207f9720a34a5e21..4ed9d1548211a3bea0f569c795740a34
  
      public CraftWorld getWorld() {
 diff --git a/net/minecraft/world/level/block/entity/BlockEntity.java b/net/minecraft/world/level/block/entity/BlockEntity.java
-index ddda24a55201de2136fc6dd2cb863d609925d0ca..83fe2b392cb819ad8c382c24a2e8a91cebd11f3c 100644
+index fd8227022d6dd8438ea6764bf1f5646e16394af7..3e7612f410d97b84d19df893d7dc66fefbb4b93f 100644
 --- a/net/minecraft/world/level/block/entity/BlockEntity.java
 +++ b/net/minecraft/world/level/block/entity/BlockEntity.java
 @@ -1,5 +1,6 @@
@@ -408,7 +408,7 @@ index ddda24a55201de2136fc6dd2cb863d609925d0ca..83fe2b392cb819ad8c382c24a2e8a91c
  import com.mojang.logging.LogUtils;
  import com.mojang.serialization.Codec;
  import java.util.HashSet;
-@@ -39,7 +40,6 @@ import org.jspecify.annotations.Nullable;
+@@ -40,7 +41,6 @@ import org.jspecify.annotations.Nullable;
  import org.slf4j.Logger;
  
  public abstract class BlockEntity implements DebugValueSource, TypedInstance<BlockEntityType<?>> {
@@ -416,10 +416,10 @@ index ddda24a55201de2136fc6dd2cb863d609925d0ca..83fe2b392cb819ad8c382c24a2e8a91c
      // CraftBukkit start - data containers
      private static final org.bukkit.craftbukkit.persistence.CraftPersistentDataTypeRegistry DATA_TYPE_REGISTRY = new org.bukkit.craftbukkit.persistence.CraftPersistentDataTypeRegistry();
      public final org.bukkit.craftbukkit.persistence.CraftPersistentDataContainer persistentDataContainer;
-@@ -210,7 +210,9 @@ public abstract class BlockEntity implements DebugValueSource, TypedInstance<Blo
+@@ -212,7 +212,9 @@ public abstract class BlockEntity implements DebugValueSource, TypedInstance<Blo
  
      public void setChanged() {
-         if (this.level != null) {
+         if (this.level != null && this.real) { // Paper - don't broadcast for fake block entities
 -            if (ignoreBlockEntityUpdates) return; // Paper - Perf: Optimize Hoppers
 +            if (Thread.currentThread() instanceof TickThread tickThread && tickThread.suppressBlockEntityUpdates) { // Paper - Perf: Optimize Hoppers; Loom - tick-thread confined
 +                return;
@@ -428,7 +428,7 @@ index ddda24a55201de2136fc6dd2cb863d609925d0ca..83fe2b392cb819ad8c382c24a2e8a91c
          }
      }
 diff --git a/net/minecraft/world/level/block/entity/HopperBlockEntity.java b/net/minecraft/world/level/block/entity/HopperBlockEntity.java
-index 86f005e755f58f9f6a674a5065444fa08ae9ec08..7584a7f9bfe93021b8871d04d47d28634e35544a 100644
+index c094f53b72811eb20873944a5cedeb1ab24337ee..4dd7ceba910711e7df593c445d1c27ac5b2ee8e9 100644
 --- a/net/minecraft/world/level/block/entity/HopperBlockEntity.java
 +++ b/net/minecraft/world/level/block/entity/HopperBlockEntity.java
 @@ -1,5 +1,6 @@
@@ -438,7 +438,7 @@ index 86f005e755f58f9f6a674a5065444fa08ae9ec08..7584a7f9bfe93021b8871d04d47d2863
  import java.util.List;
  import java.util.function.BooleanSupplier;
  import net.minecraft.core.BlockPos;
-@@ -218,64 +219,73 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+@@ -218,65 +219,74 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
      }
  
      // Paper start - Perf: Optimize Hoppers
@@ -448,8 +448,10 @@ index 86f005e755f58f9f6a674a5065444fa08ae9ec08..7584a7f9bfe93021b8871d04d47d2863
 -
      private static boolean hopperPush(final Level level, final Container destination, final Direction direction, final HopperBlockEntity hopper) {
 -        skipPushModeEventFire = skipHopperEvents;
+-        final long disallowedSlots = callPrepareTransferEvent(level, hopper, destination, true); // Paper - Add PrepareHopperTransferEvent
 -        boolean foundItem = false;
 -        for (int i = 0; i < hopper.getContainerSize(); ++i) {
+-            if (isSlotDisallowed(disallowedSlots, i)) continue; // Paper - Add PrepareHopperTransferEvent
 -            final ItemStack item = hopper.getItem(i);
 -            if (!item.isEmpty()) {
 -                foundItem = true;
@@ -457,7 +459,7 @@ index 86f005e755f58f9f6a674a5065444fa08ae9ec08..7584a7f9bfe93021b8871d04d47d2863
 -                ItemStack movedItem = origItemStack;
 -
 -                final int originalItemCount = origItemStack.getCount();
--                final int movedItemCount = Math.min(level.spigotConfig.hopperAmount, originalItemCount);
+-                final int movedItemCount = Math.min(level.paperConfig().hopper.amount, originalItemCount);
 -                origItemStack.setCount(movedItemCount);
 -
 -                // We only need to fire the event once to give protection plugins a chance to cancel this event
@@ -471,8 +473,10 @@ index 86f005e755f58f9f6a674a5065444fa08ae9ec08..7584a7f9bfe93021b8871d04d47d2863
 +        final boolean previousSkipPush = tickThread.skipHopperPushEvents;
 +        tickThread.skipHopperPushEvents = level.skipHopperEvents;
 +        try {
++            final long disallowedSlots = callPrepareTransferEvent(level, hopper, destination, true); // Paper - Add PrepareHopperTransferEvent
 +            boolean foundItem = false;
 +            for (int i = 0; i < hopper.getContainerSize(); ++i) {
++                if (isSlotDisallowed(disallowedSlots, i)) continue; // Paper - Add PrepareHopperTransferEvent
 +                final ItemStack item = hopper.getItem(i);
 +                if (!item.isEmpty()) {
 +                    foundItem = true;
@@ -480,7 +484,7 @@ index 86f005e755f58f9f6a674a5065444fa08ae9ec08..7584a7f9bfe93021b8871d04d47d2863
 +                    ItemStack movedItem = origItemStack;
 +
 +                    final int originalItemCount = origItemStack.getCount();
-+                    final int movedItemCount = Math.min(level.spigotConfig.hopperAmount, originalItemCount);
++                    final int movedItemCount = Math.min(level.paperConfig().hopper.amount, originalItemCount);
 +                    origItemStack.setCount(movedItemCount);
 +
 +                    // We only need to fire the event once to give protection plugins a chance to cancel this event
@@ -521,14 +525,14 @@ index 86f005e755f58f9f6a674a5065444fa08ae9ec08..7584a7f9bfe93021b8871d04d47d2863
 -                origItemStack.setCount(originalItemCount);
              }
 +            if (foundItem && level.paperConfig().hopper.cooldownWhenFull) { // Inventory was full - cooldown
-+                hopper.setCooldown(level.spigotConfig.hopperTransfer);
++                hopper.setCooldown(level.paperConfig().tickRates.hopperTransfer);
 +            }
 +            return false;
 +        } finally {
 +            tickThread.skipHopperPushEvents = previousSkipPush;
          }
 -        if (foundItem && level.paperConfig().hopper.cooldownWhenFull) { // Inventory was full - cooldown
--            hopper.setCooldown(level.spigotConfig.hopperTransfer);
+-            hopper.setCooldown(level.paperConfig().tickRates.hopperTransfer);
 -        }
 -        return false;
      }
@@ -544,8 +548,7 @@ index 86f005e755f58f9f6a674a5065444fa08ae9ec08..7584a7f9bfe93021b8871d04d47d2863
 +    ) {
          ItemStack movedItem = origItemStack;
          final int originalItemCount = origItemStack.getCount();
-         final int movedItemCount = Math.min(level.spigotConfig.hopperAmount, originalItemCount);
-         container.setChanged(); // original logic always marks source inv as changed even if no move happens.
+         final int movedItemCount = Math.min(level.paperConfig().hopper.amount, originalItemCount);
          movedItem.setCount(movedItemCount);
  
 -        if (!skipPullModeEventFire) {
@@ -555,7 +558,7 @@ index 86f005e755f58f9f6a674a5065444fa08ae9ec08..7584a7f9bfe93021b8871d04d47d2863
              if (movedItem == null) { // cancelled
                  origItemStack.setCount(originalItemCount);
                  // Drastically improve performance by returning true.
-@@ -294,9 +304,7 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+@@ -295,9 +305,7 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
                  origItemStack.setCount(originalItemCount - movedItemCount + remainingItemCount);
              }
  
@@ -566,7 +569,7 @@ index 86f005e755f58f9f6a674a5065444fa08ae9ec08..7584a7f9bfe93021b8871d04d47d2863
              container.setChanged();
              return true;
          }
-@@ -310,7 +318,12 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+@@ -317,7 +325,12 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
      }
  
      @Nullable
@@ -580,7 +583,7 @@ index 86f005e755f58f9f6a674a5065444fa08ae9ec08..7584a7f9bfe93021b8871d04d47d2863
          final org.bukkit.inventory.Inventory destinationInventory = getInventory(destination);
          final io.papermc.paper.event.inventory.PaperInventoryMoveItemEvent event = new io.papermc.paper.event.inventory.PaperInventoryMoveItemEvent(
              hopper.getOwner(false).getInventory(),
-@@ -320,7 +333,7 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+@@ -327,7 +340,7 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
          );
          final boolean result = event.callEvent();
          if (!event.calledGetItem && !event.calledSetItem) {
@@ -589,7 +592,7 @@ index 86f005e755f58f9f6a674a5065444fa08ae9ec08..7584a7f9bfe93021b8871d04d47d2863
          }
          if (!result) {
              applyCooldown(hopper);
-@@ -335,7 +348,12 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+@@ -342,7 +355,12 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
      }
  
      @Nullable
@@ -603,7 +606,7 @@ index 86f005e755f58f9f6a674a5065444fa08ae9ec08..7584a7f9bfe93021b8871d04d47d2863
          final org.bukkit.inventory.Inventory sourceInventory = getInventory(container);
          final org.bukkit.inventory.Inventory destination = getInventory(hopper);
  
-@@ -343,7 +361,7 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+@@ -350,7 +368,7 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
          final io.papermc.paper.event.inventory.PaperInventoryMoveItemEvent event = new io.papermc.paper.event.inventory.PaperInventoryMoveItemEvent(sourceInventory, org.bukkit.craftbukkit.inventory.CraftItemStack.asBukkitMirror(itemstack), destination, false);
          final boolean result = event.callEvent();
          if (!event.calledGetItem && !event.calledSetItem) {
@@ -612,7 +615,7 @@ index 86f005e755f58f9f6a674a5065444fa08ae9ec08..7584a7f9bfe93021b8871d04d47d2863
          }
          if (!result) {
              applyCooldown(hopper);
-@@ -357,6 +375,21 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+@@ -364,6 +382,21 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
          }
      }
  
@@ -631,17 +634,19 @@ index 86f005e755f58f9f6a674a5065444fa08ae9ec08..7584a7f9bfe93021b8871d04d47d2863
 +        }
 +    }
 +
-     private static org.bukkit.inventory.Inventory getInventory(final Container container) {
-         final org.bukkit.inventory.Inventory sourceInventory;
-         if (container instanceof net.minecraft.world.CompoundContainer compoundContainer) {
-@@ -480,16 +513,20 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+     private static void applyCooldown(final Hopper hopper) {
+         if (hopper instanceof HopperBlockEntity blockEntity && blockEntity.getLevel() != null) {
+             blockEntity.setCooldown(blockEntity.getLevel().paperConfig().tickRates.hopperTransfer);
+@@ -504,18 +537,22 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
          BlockState blockState = level.getBlockState(blockPos);
          Container container = getSourceContainer(level, hopper, blockPos, blockState);
          if (container != null) {
 -            Direction direction = Direction.DOWN;
 -            skipPullModeEventFire = skipHopperEvents; // Paper - Perf: Optimize Hoppers
+-            final long disallowedSlots = callPrepareTransferEvent(level, container, hopper, false); // Paper - Add PrepareHopperTransferEvent
 -
 -            for (int slot : getSlots(container, direction)) {
+-                if (isSlotDisallowed(disallowedSlots, slot)) continue; // Paper - Add PrepareHopperTransferEvent
 -                if (tryTakeInItemFromSlot(hopper, container, slot, direction, level)) { // Spigot
 -                    return true;
 +            final Direction direction = Direction.DOWN;
@@ -649,7 +654,9 @@ index 86f005e755f58f9f6a674a5065444fa08ae9ec08..7584a7f9bfe93021b8871d04d47d2863
 +            final boolean previousSkipPull = tickThread.skipHopperPullEvents;
 +            tickThread.skipHopperPullEvents = level.skipHopperEvents; // Paper - Perf: Optimize Hoppers
 +            try {
++                final long disallowedSlots = callPrepareTransferEvent(level, container, hopper, false); // Paper - Add PrepareHopperTransferEvent
 +                for (int slot : getSlots(container, direction)) {
++                    if (isSlotDisallowed(disallowedSlots, slot)) continue; // Paper - Add PrepareHopperTransferEvent
 +                    if (tryTakeInItemFromSlot(hopper, container, slot, direction, level, tickThread)) { // Spigot
 +                        return true;
 +                    }
@@ -663,7 +670,7 @@ index 86f005e755f58f9f6a674a5065444fa08ae9ec08..7584a7f9bfe93021b8871d04d47d2863
          } else {
              boolean isBlocked = hopper.isGridAligned()
                  && blockState.isCollisionShapeFullBlock(level, blockPos)
-@@ -506,10 +543,17 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+@@ -532,10 +569,17 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
          }
      }
  
@@ -683,7 +690,7 @@ index 86f005e755f58f9f6a674a5065444fa08ae9ec08..7584a7f9bfe93021b8871d04d47d2863
          }
  
          return false;
-@@ -585,9 +629,9 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
+@@ -611,9 +655,9 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
                      itemStack = itemStack.split(container.getMaxStackSize());
                  }
                  // Spigot end

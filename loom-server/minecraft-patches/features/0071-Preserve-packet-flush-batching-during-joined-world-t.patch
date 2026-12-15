@@ -5,10 +5,10 @@ Subject: [PATCH] Preserve packet flush batching during joined world ticks
 
 
 diff --git a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
-index 3a40c5086415bc3aff4f23c9967406c632d0f7ed..f53df3abac01e94054d217653a94b8cf91a6412a 100644
+index eca2f97d13be5e386bb8de887ad461cd64c9f636..78d903b33826b21fe449dd275fa2fb6810215989 100644
 --- a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
-@@ -337,8 +337,10 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+@@ -358,8 +358,10 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
              this.close();
          }
  

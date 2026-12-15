@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 23:54:07 +0200
+Subject: [PATCH] Stop configuration work once the session has disconnected
+
+
+diff --git a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+index 84ca82d0a4cb6f723c6eb047af5fb8d8380cd012..bb757b4c3551ff1a1da9172bc1323556a2b3bfd5 100644
+--- a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+@@ -58,7 +58,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+     private final ClientDebugInfo debugInfo;
+     // CraftBukkit start
+     public final org.bukkit.craftbukkit.CraftServer cserver;
+-    public boolean processedDisconnect;
++    public volatile boolean processedDisconnect;
+     // CraftBukkit end
+     public final java.util.Map<java.util.UUID, net.kyori.adventure.resource.ResourcePackCallback> packCallbacks = new java.util.concurrent.ConcurrentHashMap<>(); // Paper - adventure resource pack callbacks
+     private static final long KEEPALIVE_LIMIT = Long.getLong("paper.playerconnection.keepalive", 30) * 1000; // Paper - provide property to set keepalive limit
+diff --git a/net/minecraft/server/network/ServerConfigurationPacketListenerImpl.java b/net/minecraft/server/network/ServerConfigurationPacketListenerImpl.java
+index 4d6f4ed7c1ec0848b7d09c0cdd9b00e4d62ba4f7..7cfa85d94a30153642e43328993a708949bbb82c 100644
+--- a/net/minecraft/server/network/ServerConfigurationPacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerConfigurationPacketListenerImpl.java
+@@ -80,6 +80,9 @@ public class ServerConfigurationPacketListenerImpl extends ServerCommonPacketLis
+ 
+     @Override
+     public void onDisconnect(final DisconnectionDetails details) {
++        // A server kick performs cleanup immediately, then transport closure reports it again.
++        if (this.processedDisconnect) return;
++        this.processedDisconnect = true;
+         // Paper start - Debugging
+         if (this.server.isDebugging()) {
+             ServerConfigurationPacketListenerImpl.LOGGER.info("{} ({}) lost connection: {}, while in configuration phase {}", this.gameProfile.name(), this.gameProfile.id(), details.reason().getString(), this.currentTask != null ? this.currentTask.type().id() : "null");
+@@ -96,7 +99,7 @@ public class ServerConfigurationPacketListenerImpl extends ServerCommonPacketLis
+ 
+     @Override
+     public boolean isAcceptingMessages() {
+-        return this.connection.isConnected();
++        return !this.processedDisconnect && this.connection.isConnected();
+     }
+ 
+     public void startConfiguration() {
+@@ -221,7 +224,9 @@ public class ServerConfigurationPacketListenerImpl extends ServerCommonPacketLis
+ 
+     @Override
+     public void tick() {
++        if (this.processedDisconnect) return;
+         this.keepConnectionAlive();
++        if (this.processedDisconnect) return;
+         ConfigurationTask task = this.currentTask;
+         if (task != null) {
+             try {

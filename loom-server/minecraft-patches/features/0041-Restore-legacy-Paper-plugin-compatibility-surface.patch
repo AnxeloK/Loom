@@ -13,7 +13,7 @@ active, preserving Paper's single-threaded contract without exposing
 region workers to the shared maps.
 
 diff --git a/io/papermc/paper/entity/activation/ActivationRange.java b/io/papermc/paper/entity/activation/ActivationRange.java
-index 58e67d0663a9528b5a651666876700878d5b67c5..7512ae34ba1fb47170a0bdba96bca36c0d7e8ae1 100644
+index ecfbdb4e8278cbf4c218618702538505c4cd16a2..831a45570b3180e9c0a85c0644ecb0865a84a1eb 100644
 --- a/io/papermc/paper/entity/activation/ActivationRange.java
 +++ b/io/papermc/paper/entity/activation/ActivationRange.java
 @@ -1,5 +1,7 @@
@@ -24,8 +24,8 @@ index 58e67d0663a9528b5a651666876700878d5b67c5..7512ae34ba1fb47170a0bdba96bca36c
  import net.minecraft.core.BlockPos;
  import net.minecraft.server.threading.runtime.DomainClock;
  import net.minecraft.world.entity.Entity;
-@@ -40,9 +42,12 @@ import net.minecraft.world.phys.AABB;
- import org.spigotmc.SpigotWorldConfig;
+@@ -39,9 +41,12 @@ import net.minecraft.world.level.Level;
+ import net.minecraft.world.phys.AABB;
  import java.util.List;
  import java.util.Set;
 -import java.util.concurrent.atomic.AtomicInteger;
@@ -38,28 +38,28 @@ index 58e67d0663a9528b5a651666876700878d5b67c5..7512ae34ba1fb47170a0bdba96bca36c
  
      private ActivationRange() {
      }
-@@ -67,45 +72,53 @@ public final class ActivationRange {
-         final SpigotWorldConfig config = world.spigotConfig;
+@@ -66,45 +71,53 @@ public final class ActivationRange {
+         final io.papermc.paper.configuration.WorldConfiguration config = world.paperConfig();
          final long inactiveFor = currentTick(entity) - entity.activatedTick;
          if (entity.activationType == ActivationType.VILLAGER) {
--            if (inactiveFor > config.wakeUpInactiveVillagersEvery && consumeWakeup(world.wakeupInactiveRemainingVillagers)) {
-+            if (inactiveFor > config.wakeUpInactiveVillagersEvery && consumeWakeup(world, WAKEUP_INACTIVE_REMAINING_VILLAGERS)) {
-                 return config.wakeUpInactiveVillagersFor;
+-            if (inactiveFor > config.entities.activationRange.wakeUpInactive.villagersEvery && consumeWakeup(world.wakeupInactiveRemainingVillagers)) {
++            if (inactiveFor > config.entities.activationRange.wakeUpInactive.villagersEvery && consumeWakeup(world, WAKEUP_INACTIVE_REMAINING_VILLAGERS)) {
+                 return config.entities.activationRange.wakeUpInactive.villagersFor;
              }
          } else if (entity.activationType == ActivationType.ANIMAL) {
--            if (inactiveFor > config.wakeUpInactiveAnimalsEvery && consumeWakeup(world.wakeupInactiveRemainingAnimals)) {
-+            if (inactiveFor > config.wakeUpInactiveAnimalsEvery && consumeWakeup(world, WAKEUP_INACTIVE_REMAINING_ANIMALS)) {
-                 return config.wakeUpInactiveAnimalsFor;
+-            if (inactiveFor > config.entities.activationRange.wakeUpInactive.animalsEvery && consumeWakeup(world.wakeupInactiveRemainingAnimals)) {
++            if (inactiveFor > config.entities.activationRange.wakeUpInactive.animalsEvery && consumeWakeup(world, WAKEUP_INACTIVE_REMAINING_ANIMALS)) {
+                 return config.entities.activationRange.wakeUpInactive.animalsFor;
              }
          } else if (entity.activationType == ActivationType.FLYING_MONSTER) {
--            if (inactiveFor > config.wakeUpInactiveFlyingEvery && consumeWakeup(world.wakeupInactiveRemainingFlying)) {
-+            if (inactiveFor > config.wakeUpInactiveFlyingEvery && consumeWakeup(world, WAKEUP_INACTIVE_REMAINING_FLYING)) {
-                 return config.wakeUpInactiveFlyingFor;
+-            if (inactiveFor > config.entities.activationRange.wakeUpInactive.flyingMonstersEvery && consumeWakeup(world.wakeupInactiveRemainingFlying)) {
++            if (inactiveFor > config.entities.activationRange.wakeUpInactive.flyingMonstersEvery && consumeWakeup(world, WAKEUP_INACTIVE_REMAINING_FLYING)) {
+                 return config.entities.activationRange.wakeUpInactive.flyingMonstersFor;
              }
          } else if (entity.activationType == ActivationType.MONSTER || entity.activationType == ActivationType.RAIDER) {
--            if (inactiveFor > config.wakeUpInactiveMonstersEvery && consumeWakeup(world.wakeupInactiveRemainingMonsters)) {
-+            if (inactiveFor > config.wakeUpInactiveMonstersEvery && consumeWakeup(world, WAKEUP_INACTIVE_REMAINING_MONSTERS)) {
-                 return config.wakeUpInactiveMonstersFor;
+-            if (inactiveFor > config.entities.activationRange.wakeUpInactive.monstersEvery && consumeWakeup(world.wakeupInactiveRemainingMonsters)) {
++            if (inactiveFor > config.entities.activationRange.wakeUpInactive.monstersEvery && consumeWakeup(world, WAKEUP_INACTIVE_REMAINING_MONSTERS)) {
+                 return config.entities.activationRange.wakeUpInactive.monstersFor;
              }
          }
          return -1;
@@ -102,26 +102,26 @@ index 58e67d0663a9528b5a651666876700878d5b67c5..7512ae34ba1fb47170a0bdba96bca36c
      }
  
      /**
-@@ -154,10 +167,10 @@ public final class ActivationRange {
-         final int waterActivationRange = world.spigotConfig.waterActivationRange;
-         final int flyingActivationRange = world.spigotConfig.flyingMonsterActivationRange;
-         final int villagerActivationRange = world.spigotConfig.villagerActivationRange;
--        replenishWakeups(world.wakeupInactiveRemainingAnimals, world.spigotConfig.wakeUpInactiveAnimals);
--        replenishWakeups(world.wakeupInactiveRemainingVillagers, world.spigotConfig.wakeUpInactiveVillagers);
--        replenishWakeups(world.wakeupInactiveRemainingMonsters, world.spigotConfig.wakeUpInactiveMonsters);
--        replenishWakeups(world.wakeupInactiveRemainingFlying, world.spigotConfig.wakeUpInactiveFlying);
-+        replenishWakeups(world, WAKEUP_INACTIVE_REMAINING_ANIMALS, world.spigotConfig.wakeUpInactiveAnimals);
-+        replenishWakeups(world, WAKEUP_INACTIVE_REMAINING_VILLAGERS, world.spigotConfig.wakeUpInactiveVillagers);
-+        replenishWakeups(world, WAKEUP_INACTIVE_REMAINING_MONSTERS, world.spigotConfig.wakeUpInactiveMonsters);
-+        replenishWakeups(world, WAKEUP_INACTIVE_REMAINING_FLYING, world.spigotConfig.wakeUpInactiveFlying);
+@@ -153,10 +166,10 @@ public final class ActivationRange {
+         final int waterActivationRange = world.paperConfig().entities.activationRange.water;
+         final int flyingActivationRange = world.paperConfig().entities.activationRange.flyingMonsters;
+         final int villagerActivationRange = world.paperConfig().entities.activationRange.villagers;
+-        replenishWakeups(world.wakeupInactiveRemainingAnimals, world.paperConfig().entities.activationRange.wakeUpInactive.animalsMaxPerTick);
+-        replenishWakeups(world.wakeupInactiveRemainingVillagers, world.paperConfig().entities.activationRange.wakeUpInactive.villagersMaxPerTick);
+-        replenishWakeups(world.wakeupInactiveRemainingMonsters, world.paperConfig().entities.activationRange.wakeUpInactive.monstersMaxPerTick);
+-        replenishWakeups(world.wakeupInactiveRemainingFlying, world.paperConfig().entities.activationRange.wakeUpInactive.flyingMonstersMaxPerTick);
++        replenishWakeups(world, WAKEUP_INACTIVE_REMAINING_ANIMALS, world.paperConfig().entities.activationRange.wakeUpInactive.animalsMaxPerTick);
++        replenishWakeups(world, WAKEUP_INACTIVE_REMAINING_VILLAGERS, world.paperConfig().entities.activationRange.wakeUpInactive.villagersMaxPerTick);
++        replenishWakeups(world, WAKEUP_INACTIVE_REMAINING_MONSTERS, world.paperConfig().entities.activationRange.wakeUpInactive.monstersMaxPerTick);
++        replenishWakeups(world, WAKEUP_INACTIVE_REMAINING_FLYING, world.paperConfig().entities.activationRange.wakeUpInactive.flyingMonstersMaxPerTick);
  
          int maxRange = Math.max(monsterActivationRange, animalActivationRange);
          maxRange = Math.max(maxRange, raiderActivationRange);
 diff --git a/net/minecraft/network/PacketProcessor.java b/net/minecraft/network/PacketProcessor.java
-index 8aa2e8938f4cfc22cb185566e2c143f33dab35e2..d8d713711fac2938a3d48ad55701024ef1706ec1 100644
+index ed32f9b18fc05e983d41092c41771c607f6476ed..de1d5ef7c75f8179383659ff5a1eca4ba25c8660 100644
 --- a/net/minecraft/network/PacketProcessor.java
 +++ b/net/minecraft/network/PacketProcessor.java
-@@ -35,6 +35,10 @@ public class PacketProcessor implements AutoCloseable {
+@@ -99,6 +99,10 @@ public class PacketProcessor implements AutoCloseable {
      }
      // Paper end - improve tick loop
  
@@ -133,10 +133,10 @@ index 8aa2e8938f4cfc22cb185566e2c143f33dab35e2..d8d713711fac2938a3d48ad55701024e
          return !this.packetsToBeHandled.isEmpty();
      }
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index b166c3483331c7db975379e5ee9a51d712b88232..6b39e1e0b8ee1125d162e3575fa33bb246a0ec0f 100644
+index 132c9e0d39ca2892cbaa6959214f0ad37b1f5bde..0b9a7ee79c68313b0b7213d1b88a8680e96aa703 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -351,6 +351,12 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -355,6 +355,12 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
      public org.bukkit.craftbukkit.CraftServer server;
      public joptsimple.OptionSet options;
      public org.bukkit.command.ConsoleCommandSender console;
@@ -186,7 +186,7 @@ index b166c3483331c7db975379e5ee9a51d712b88232..6b39e1e0b8ee1125d162e3575fa33bb2
                  levelData.setInitialized(true);
                  if (isDebug) {
                      this.setupDebugLevel(this.worldData, overworld); // Paper - per-level GameRules
-@@ -1668,6 +1690,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1679,6 +1701,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
                  this.lastOverloadWarningNanos = this.nextTickTimeNanos;
  
                  this.currentTickStart = tickStart;
@@ -194,7 +194,7 @@ index b166c3483331c7db975379e5ee9a51d712b88232..6b39e1e0b8ee1125d162e3575fa33bb2
                  // Paper end - improve tick loop
  
                  boolean sprinting = thisTickNanos == 0L;
-@@ -2120,18 +2143,20 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2132,18 +2155,20 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          profiler.pop();
          if (this.tickRateManager.runsNormally()) {
              profiler.push("clocks");
@@ -223,7 +223,7 @@ index b166c3483331c7db975379e5ee9a51d712b88232..6b39e1e0b8ee1125d162e3575fa33bb2
          }
  
          // CraftBukkit start
-@@ -2155,6 +2180,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2167,6 +2192,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
              level.hasEntityMoveEvent = io.papermc.paper.event.entity.EntityMoveEvent.getHandlerList().getRegisteredListeners().length > 0; // Paper - Add EntityMoveEvent
              level.updateLagCompensationTick(); // Paper - lag compensation
              level.skipHopperEvents = level.paperConfig().hopper.disableMoveEvent || org.bukkit.event.inventory.InventoryMoveItemEvent.getHandlerList().getRegisteredListeners().length == 0; // Paper - Perf: Optimize Hoppers; Loom - per-world
@@ -231,7 +231,7 @@ index b166c3483331c7db975379e5ee9a51d712b88232..6b39e1e0b8ee1125d162e3575fa33bb2
              parallelLevels.add(level);
          }
          net.minecraft.server.threading.TickRegions.tickWorldsInParallel(parallelLevels, level -> {
-@@ -2233,7 +2259,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2245,7 +2271,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          profiler.push("timeSync");
          // Paper start - per-world time
          for (ServerLevel level : this.getAllLevels()) {
@@ -240,7 +240,7 @@ index b166c3483331c7db975379e5ee9a51d712b88232..6b39e1e0b8ee1125d162e3575fa33bb2
          }
          // Paper end - per-world time
          profiler.pop();
-@@ -3305,8 +3331,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -3323,8 +3349,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          } else if (rule == GameRules.SPAWN_MONSTERS) {
              level.setSpawnSettings(level.isSpawningMonsters()); // Paper - per-world game rules
          } else if (rule == GameRules.ADVANCE_TIME) {
@@ -251,7 +251,7 @@ index b166c3483331c7db975379e5ee9a51d712b88232..6b39e1e0b8ee1125d162e3575fa33bb2
      }
  
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index b00be3ab8139940a1125baf937a9a1248d774d3d..b4890deac65b0e115c4347d1a43032ce05f77d9b 100644
+index 9a68ea06109653543f871a2bee0253724a1b6bd2..cce10d8a9a155bade93152e2576302e19979de42 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
 @@ -236,6 +236,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
@@ -262,7 +262,7 @@ index b00be3ab8139940a1125baf937a9a1248d774d3d..b4890deac65b0e115c4347d1a43032ce
      public boolean hasPhysicsEvent = true; // Paper - BlockPhysicsEvent
      public boolean hasEntityMoveEvent; // Paper - Add EntityMoveEvent
      private static final org.bukkit.craftbukkit.persistence.CraftPersistentDataTypeRegistry DATA_TYPE_REGISTRY = new org.bukkit.craftbukkit.persistence.CraftPersistentDataTypeRegistry();
-@@ -657,6 +658,12 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -655,6 +656,12 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
          this.serverLevelData = levelData;
          ChunkGenerator generator = levelStem.generator();
          // CraftBukkit start
@@ -275,7 +275,7 @@ index b00be3ab8139940a1125baf937a9a1248d774d3d..b4890deac65b0e115c4347d1a43032ce
          if (loadedWorldData.pdc() != null) {
              this.persistentDataContainer.putAll(loadedWorldData.pdc().persistentData().toTagCompound());
          }
-@@ -784,7 +791,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -780,7 +787,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
  
      @Override
      public ServerClockManager clockManager() {
@@ -285,10 +285,10 @@ index b00be3ab8139940a1125baf937a9a1248d774d3d..b4890deac65b0e115c4347d1a43032ce
  
      @Override
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index 52dee1d914f46da2ed8dc582096f673642979849..d44706c1b7033569662e7c8cc25b85663567d3c6 100644
+index b88ebd43ec287c5d3e7106e5a5505daa16a2fde2..3da1de14c83659eae9fef934f47f813a2f6dc0f9 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
-@@ -1387,12 +1387,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1439,12 +1439,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      }
  
      // Paper start
@@ -302,7 +302,7 @@ index 52dee1d914f46da2ed8dc582096f673642979849..d44706c1b7033569662e7c8cc25b8566
      }
  
      public @Nullable TeleportTransition findRespawnPositionAndUseSpawnBlock(
-@@ -1411,7 +1406,6 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1463,7 +1458,6 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          boolean isBedSpawn = false;
          boolean isAnchorSpawn = false;
          Runnable consumeAnchorCharge = null;
@@ -310,7 +310,7 @@ index 52dee1d914f46da2ed8dc582096f673642979849..d44706c1b7033569662e7c8cc25b8566
          // Paper end
          ServerPlayer.RespawnConfig respawnConfig = this.getRespawnConfig();
          ServerLevel respawnLevel = this.server.getLevel(ServerPlayer.RespawnConfig.getDimensionOrDefault(respawnConfig));
-@@ -1423,7 +1417,6 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1475,7 +1469,6 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
                  isBedSpawn = respawnPosAngle.isBedSpawn();
                  isAnchorSpawn = respawnPosAngle.isAnchorSpawn();
                  consumeAnchorCharge = respawnPosAngle.consumeAnchorCharge();
@@ -318,7 +318,7 @@ index 52dee1d914f46da2ed8dc582096f673642979849..d44706c1b7033569662e7c8cc25b8566
                  teleportTransition = new TeleportTransition(
                      respawnLevel, respawnPosAngle.position(), Vec3.ZERO, respawnPosAngle.yaw(), respawnPosAngle.pitch(), postTeleportTransition
                  );
-@@ -1441,7 +1434,6 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1493,7 +1486,6 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
              isBedSpawn,
              isAnchorSpawn,
              consumeAnchorCharge,
@@ -326,7 +326,7 @@ index 52dee1d914f46da2ed8dc582096f673642979849..d44706c1b7033569662e7c8cc25b8566
              respawnReason
          );
          // CraftBukkit end
-@@ -1517,7 +1509,6 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1569,7 +1561,6 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
                      respawnPosAngle.isBedSpawn(),
                      respawnPosAngle.isAnchorSpawn(),
                      respawnPosAngle.consumeAnchorCharge(),
@@ -334,7 +334,7 @@ index 52dee1d914f46da2ed8dc582096f673642979849..d44706c1b7033569662e7c8cc25b8566
                      respawnReason
                  )
              );
-@@ -1547,7 +1538,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1599,7 +1590,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
                      postTeleportTransition
                  );
                  return this.completeRespawnResult(
@@ -343,7 +343,7 @@ index 52dee1d914f46da2ed8dc582096f673642979849..d44706c1b7033569662e7c8cc25b8566
                  );
              });
          });
-@@ -1558,7 +1549,6 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1610,7 +1601,6 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          final boolean isBedSpawn,
          final boolean isAnchorSpawn,
          final @Nullable Runnable consumeAnchorCharge,
@@ -351,7 +351,7 @@ index 52dee1d914f46da2ed8dc582096f673642979849..d44706c1b7033569662e7c8cc25b8566
          final org.bukkit.event.player.PlayerRespawnEvent.RespawnReason respawnReason
      ) {
          org.bukkit.entity.Player respawnPlayer = this.getBukkitEntity();
-@@ -1596,8 +1586,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1648,8 +1638,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          return new RespawnResult(
              teleportTransition.withChangedLocation(location),
              isBedSpawn,
@@ -362,10 +362,18 @@ index 52dee1d914f46da2ed8dc582096f673642979849..d44706c1b7033569662e7c8cc25b8566
      }
  
 diff --git a/net/minecraft/server/network/ServerLoginPacketListenerImpl.java b/net/minecraft/server/network/ServerLoginPacketListenerImpl.java
-index 933257e344ecd00edae2dc72717b67ad671572d2..2c8579b07cfced0d67f62dd2bc7c62e9771a95cc 100644
+index 1417032ce8fbc3cbf6ef24ad444a404e76004507..a958589ea3f71b2edf63c9462a0310b1205b4aa8 100644
 --- a/net/minecraft/server/network/ServerLoginPacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerLoginPacketListenerImpl.java
-@@ -108,9 +108,9 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
+@@ -19,6 +19,7 @@ import net.minecraft.SharedConstants;
+ import net.minecraft.core.UUIDUtil;
+ import net.minecraft.network.Connection;
+ import net.minecraft.network.DisconnectionDetails;
++import net.minecraft.network.PacketSendListener;
+ import net.minecraft.network.TickablePacketListener;
+ import net.minecraft.network.chat.Component;
+ import net.minecraft.network.protocol.configuration.ConfigurationProtocols;
+@@ -121,9 +122,9 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
          this.tickTimeout();
      }
      public void tickTimeout() {
@@ -377,7 +385,7 @@ index 933257e344ecd00edae2dc72717b67ad671572d2..2c8579b07cfced0d67f62dd2bc7c62e9
          }
      }
  
-@@ -137,6 +137,22 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
+@@ -150,6 +151,22 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
          }
      }
  
@@ -400,20 +408,20 @@ index 933257e344ecd00edae2dc72717b67ad671572d2..2c8579b07cfced0d67f62dd2bc7c62e9
      private boolean isPlayerAlreadyInWorld(final GameProfile gameProfile) {
          return this.server.getPlayerList().getPlayer(gameProfile.id()) != null;
      }
-@@ -234,7 +250,7 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
+@@ -253,7 +270,7 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
          }
          Component error = org.bukkit.craftbukkit.event.CraftEventFactory.handleLoginResult(playerList.canPlayerLogin(this.connection.getRemoteAddress(), new NameAndId(profile)), this.paperLoginConnection, this.connection, profile, this.server, true); // Paper
          if (error != null) {
 -            this.disconnect(error);
 +            this.disconnectAsync(error);
          } else {
-             if (this.server.getCompressionThreshold() >= 0 && !this.connection.isMemoryConnection()) {
-                 // Paper start - Keep compression packet write and setup in the same Netty task
+             if (this.requestedCompressionThreshold.isPresent()) {
+                 this.connection.send(new ClientboundSetupCompressionPacket(this.requestedCompressionThreshold.getAsInt()));
 diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
-index de8356c8266b1a50de3738d3116b4846ffd380fb..727725aca6cfedebded05814c76808047938641d 100644
+index 62a84133fa03109e6d6d09f410499c92371ec4aa..91145642e8616b96333920c77f2b9f16eed05d85 100644
 --- a/net/minecraft/server/players/PlayerList.java
 +++ b/net/minecraft/server/players/PlayerList.java
-@@ -875,6 +875,7 @@ public abstract class PlayerList {
+@@ -874,6 +874,7 @@ public abstract class PlayerList {
          final org.bukkit.event.player.PlayerRespawnEvent.RespawnReason respawnReason
      ) {
          final CompletableFuture<ServerPlayer> resultFuture = new CompletableFuture<>();
@@ -421,7 +429,7 @@ index de8356c8266b1a50de3738d3116b4846ffd380fb..727725aca6cfedebded05814c7680804
          serverPlayer.findRespawnPositionAndUseSpawnBlockAsync(
              !keepAllPlayerData, TeleportTransition.DO_NOTHING, respawnReason
          ).whenComplete((result, throwable) -> {
-@@ -918,7 +919,7 @@ public abstract class PlayerList {
+@@ -917,7 +918,7 @@ public abstract class PlayerList {
  
                              runWithRespawnOwnerContexts(serverPlayer, transition, () -> {
                                  final ServerPlayer respawned = this.respawnWithResult(
@@ -430,7 +438,7 @@ index de8356c8266b1a50de3738d3116b4846ffd380fb..727725aca6cfedebded05814c7680804
                                  );
                                  resultFuture.complete(respawned);
                              });
-@@ -939,11 +940,12 @@ public abstract class PlayerList {
+@@ -938,11 +939,12 @@ public abstract class PlayerList {
      }
  
      public ServerPlayer respawn(final ServerPlayer serverPlayer, final boolean keepAllPlayerData, final Entity.RemovalReason removalReason, final org.bukkit.event.player.PlayerRespawnEvent.RespawnReason respawnReason) {
@@ -444,7 +452,7 @@ index de8356c8266b1a50de3738d3116b4846ffd380fb..727725aca6cfedebded05814c7680804
      }
  
      private ServerPlayer respawnWithResult(
-@@ -951,7 +953,8 @@ public abstract class PlayerList {
+@@ -950,7 +952,8 @@ public abstract class PlayerList {
          final boolean keepAllPlayerData,
          final Entity.RemovalReason removalReason,
          final org.bukkit.event.player.PlayerRespawnEvent.RespawnReason respawnReason,
@@ -535,10 +543,10 @@ index e697cd58f93e4799ceec0843fe8fe589ee00e093..25a343230231234b728469e335f0586c
          final ServerLevel destinationLevel = transition.newLevel();
          final net.minecraft.world.phys.Vec3 destinationPos = transition.position();
 diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
-index 1e341e5cb45b1920afc4471f1a52ecac4cfd9ba1..48f6772d5fb359cd29ad2331567fbeebb0f61832 100644
+index 08c5163fa0ea72fbe216f8d6f1be49db20699bf3..37f561d4161455a2e688fb8abf7124869ec84e86 100644
 --- a/net/minecraft/world/level/Level.java
 +++ b/net/minecraft/world/level/Level.java
-@@ -148,12 +148,38 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -145,12 +145,38 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
      private final CraftWorld world;
      public org.bukkit.generator.@Nullable ChunkGenerator generator;
  
@@ -580,8 +588,8 @@ index 1e341e5cb45b1920afc4471f1a52ecac4cfd9ba1..48f6772d5fb359cd29ad2331567fbeeb
 +    public int wakeupInactiveRemainingVillagers;
      // Paper end - EAR 2
      public boolean populating;
-     public final org.spigotmc.SpigotWorldConfig spigotConfig; // Spigot
-@@ -188,13 +214,18 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+     public int currentPrimedTnt = 0; // Paper - max TNT per tick; reset each tick
+@@ -214,13 +240,18 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
  
      public final boolean isCaptureModeActive(final int mode) {
          final LevelCaptureContext.Frame context = this.currentCaptureContext();
@@ -601,7 +609,7 @@ index 1e341e5cb45b1920afc4471f1a52ecac4cfd9ba1..48f6772d5fb359cd29ad2331567fbeeb
          }
      }
  
-@@ -208,6 +239,12 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -234,6 +265,12 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
      public final boolean captureItemDrop(final net.minecraft.world.entity.item.ItemEntity item) {
          final LevelCaptureContext.Frame context = this.currentCaptureContext();
          if (context == null || !context.hasMode(LevelCaptureContext.DROPS)) {
@@ -614,7 +622,7 @@ index 1e341e5cb45b1920afc4471f1a52ecac4cfd9ba1..48f6772d5fb359cd29ad2331567fbeeb
              return false;
          }
          context.captureDrop(item);
-@@ -1029,6 +1066,11 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -1045,6 +1082,11 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
              if (previous != null) {
                  return previous.getHandle();
              }
@@ -626,7 +634,7 @@ index 1e341e5cb45b1920afc4471f1a52ecac4cfd9ba1..48f6772d5fb359cd29ad2331567fbeeb
          }
          // CraftBukkit end
          if (this.isOutsideBuildHeight(pos)) {
-@@ -1099,6 +1141,22 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -1115,6 +1157,22 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
              blockstate.setFlags(updateFlags);
              return true;
          }
@@ -649,7 +657,7 @@ index 1e341e5cb45b1920afc4471f1a52ecac4cfd9ba1..48f6772d5fb359cd29ad2331567fbeeb
          // CraftBukkit end
          // Loom - during parallel chunk ticking, buffer the write and apply it serially after the parallel
          // phase instead of mutating another region's chunk / shared world state off-thread.
-@@ -1125,7 +1183,17 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -1137,7 +1195,17 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
                  captured = true;
              }
              snapshot.setFlags(updateFlags); // Paper - always set the flag of the most recent call to mitigate issues with multiple update at the same pos with different flags
@@ -667,7 +675,7 @@ index 1e341e5cb45b1920afc4471f1a52ecac4cfd9ba1..48f6772d5fb359cd29ad2331567fbeeb
          // CraftBukkit end - capture blockstates
          BlockState oldState = chunk.setBlockState(pos, blockState, updateFlags);
          this.chunkPacketBlockController.onBlockChange(this, pos, blockState, oldState, updateFlags, updateLimit); // Paper - Anti-Xray
-@@ -1133,6 +1201,8 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -1145,6 +1213,8 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
              // CraftBukkit start - remove blockstate if failed (or the same)
              if (captureContext != null && captureContext.hasMode(LevelCaptureContext.BLOCK_STATES) && captured) {
                  captureContext.removeCapturedBlockState(pos);
@@ -676,7 +684,7 @@ index 1e341e5cb45b1920afc4471f1a52ecac4cfd9ba1..48f6772d5fb359cd29ad2331567fbeeb
              }
              // CraftBukkit end
              return false;
-@@ -1170,7 +1240,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -1182,7 +1252,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
          */ // CraftBukkit
  
          // CraftBukkit start
@@ -685,7 +693,7 @@ index 1e341e5cb45b1920afc4471f1a52ecac4cfd9ba1..48f6772d5fb359cd29ad2331567fbeeb
              // Modularize client and physic updates
              // Spigot start
              try {
-@@ -1345,6 +1415,11 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -1368,6 +1438,11 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
              if (previous != null) {
                  return previous.getHandle();
              }
@@ -697,7 +705,7 @@ index 1e341e5cb45b1920afc4471f1a52ecac4cfd9ba1..48f6772d5fb359cd29ad2331567fbeeb
          }
          // CraftBukkit end
          if (!this.isInValidBounds(pos)) {
-@@ -1787,6 +1862,11 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -1818,6 +1893,11 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
              if (captured != null) {
                  return captured;
              }
@@ -709,7 +717,7 @@ index 1e341e5cb45b1920afc4471f1a52ecac4cfd9ba1..48f6772d5fb359cd29ad2331567fbeeb
          }
          // Paper end - Perf: Optimize captured block entity lookup
          if (!this.isInValidBounds(pos)) {
-@@ -1807,6 +1887,12 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -1838,6 +1918,12 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
                  captureContext.putCapturedBlockEntity(pos, blockEntity);
                  return;
              }
@@ -723,7 +731,7 @@ index 1e341e5cb45b1920afc4471f1a52ecac4cfd9ba1..48f6772d5fb359cd29ad2331567fbeeb
              this.getChunkAt(pos).addAndRegisterBlockEntity(blockEntity);
          }
 diff --git a/net/minecraft/world/level/block/SaplingBlock.java b/net/minecraft/world/level/block/SaplingBlock.java
-index f018b65da028934a75bdb7fe40cd589d581377ef..cdc12968c520e016735c9d544fec9fd91c6b3c05 100644
+index ffaecdbdb218f200d57551c1138e6c7cab50fe02..2ca9189e9a64d74820d01abb7217f140d564cffe 100644
 --- a/net/minecraft/world/level/block/SaplingBlock.java
 +++ b/net/minecraft/world/level/block/SaplingBlock.java
 @@ -21,6 +21,7 @@ public class SaplingBlock extends VegetationBlock implements BonemealableBlock {
@@ -735,7 +743,7 @@ index f018b65da028934a75bdb7fe40cd589d581377ef..cdc12968c520e016735c9d544fec9fd9
      protected SaplingBlock(final TreeGrower treeGrower, final BlockBehaviour.Properties properties) {
          super(properties);
 diff --git a/net/minecraft/world/level/block/entity/HopperBlockEntity.java b/net/minecraft/world/level/block/entity/HopperBlockEntity.java
-index 7584a7f9bfe93021b8871d04d47d28634e35544a..e01706e5a3e0fa4406dff2c0db0392208e59bbf2 100644
+index 4dd7ceba910711e7df593c445d1c27ac5b2ee8e9..4fa7797f862582029d11068e065e59144d0e1246 100644
 --- a/net/minecraft/world/level/block/entity/HopperBlockEntity.java
 +++ b/net/minecraft/world/level/block/entity/HopperBlockEntity.java
 @@ -219,6 +219,8 @@ public class HopperBlockEntity extends RandomizableContainerBlockEntity implemen
@@ -748,10 +756,10 @@ index 7584a7f9bfe93021b8871d04d47d28634e35544a..e01706e5a3e0fa4406dff2c0db039220
          final TickThread tickThread = TickThread.getCurrentTickThread();
          final boolean previousSkipPush = tickThread.skipHopperPushEvents;
 diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/world/level/chunk/LevelChunk.java
-index c5b04accb2aba5a83fa352775c0539ef69958cdd..3177f6d9b81df2952092c09c1a5002d730d2f6f2 100644
+index 92208e492b68dae8ed85a0865f10e306b812aaca..c1ad9a38a474033e8b436f21b168e2e059524364 100644
 --- a/net/minecraft/world/level/chunk/LevelChunk.java
 +++ b/net/minecraft/world/level/chunk/LevelChunk.java
-@@ -568,6 +568,9 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+@@ -559,6 +559,9 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
          BlockEntity blockEntity = captureContext != null && captureContext.hasMode(LevelCaptureContext.BLOCK_STATES)
              ? captureContext.getCapturedBlockEntity(pos)
              : null;
@@ -967,7 +975,7 @@ index cd74cc88f39b7f8f51a8776432624d4e86b4a703..4d43b563e8e16eedfe70e5754b928841
          }
      }
 diff --git a/net/minecraft/world/level/levelgen/structure/structures/StrongholdPieces.java b/net/minecraft/world/level/levelgen/structure/structures/StrongholdPieces.java
-index 3c16cf37c5add4562b5db67c55c6c1792cf1f50b..ad31192f6412fb05c3819f602fea93862a401602 100644
+index ce39f088c860f25f6d5d68eea732db83e78cb8c4..5d66b92398a07f9dc56469d0b7994a05cb514ac7 100644
 --- a/net/minecraft/world/level/levelgen/structure/structures/StrongholdPieces.java
 +++ b/net/minecraft/world/level/levelgen/structure/structures/StrongholdPieces.java
 @@ -67,6 +67,24 @@ public class StrongholdPieces {
@@ -1077,7 +1085,7 @@ index 3c16cf37c5add4562b5db67c55c6c1792cf1f50b..ad31192f6412fb05c3819f602fea9386
 @@ -751,7 +769,6 @@ public class StrongholdPieces {
  
      private static final class AssemblyState {
-         private final List<StrongholdPieces.PieceState> currentPieces = Lists.newArrayList();
+         private final List<StrongholdPieces.PieceState> currentPieces = new ArrayList<>();
 -        private StrongholdPieces.@Nullable PieceState previousPiece;
          private @Nullable Class<? extends StrongholdPieces.StrongholdPiece> imposedPiece;
          private int totalWeight;
@@ -1203,7 +1211,7 @@ index 3c16cf37c5add4562b5db67c55c6c1792cf1f50b..ad31192f6412fb05c3819f602fea9386
 +        private final StrongholdPieces.AssemblyState assemblyState;
 +        public StrongholdPieces.@Nullable PieceWeight previousPiece;
          public StrongholdPieces.@Nullable PortalRoom portalRoomPiece;
-         public final List<StructurePiece> pendingChildren = Lists.newArrayList();
+         public final List<StructurePiece> pendingChildren = new ArrayList<>();
  
          public StartPiece(final RandomSource random, final int west, final int north) {
              super(StructurePieceType.STRONGHOLD_START, 0, west, north, getRandomHorizontalDirection(random));
@@ -1235,7 +1243,7 @@ index 3c16cf37c5add4562b5db67c55c6c1792cf1f50b..ad31192f6412fb05c3819f602fea9386
              this.generateSmallDoor(level, random, chunkBB, StrongholdPieces.StrongholdPiece.SmallDoorType.OPENING, 1, 1, 7);
              BlockState stairs = Blocks.COBBLESTONE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.SOUTH);
 diff --git a/net/minecraft/world/level/levelgen/structure/structures/StrongholdStructure.java b/net/minecraft/world/level/levelgen/structure/structures/StrongholdStructure.java
-index c9b8dc2f8d1fa436797b55591fd22e188fd996f8..9481cd8194d6fe53868c6351d75b6cd0b9c7756e 100644
+index 40b9e5cbf3d5077eeafaafbd010127fa74637ac8..370673d455386b7db5da8f71713fee30117e5989 100644
 --- a/net/minecraft/world/level/levelgen/structure/structures/StrongholdStructure.java
 +++ b/net/minecraft/world/level/levelgen/structure/structures/StrongholdStructure.java
 @@ -27,6 +27,7 @@ public class StrongholdStructure extends Structure {

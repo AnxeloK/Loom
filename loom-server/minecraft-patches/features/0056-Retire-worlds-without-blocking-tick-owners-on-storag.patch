@@ -5,10 +5,10 @@ Subject: [PATCH] Retire worlds without blocking tick owners on storage
 
 
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkTaskScheduler.java b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkTaskScheduler.java
-index 7fe639284f81cbd11f5c7bf6839ab9cadcd79e79..3220dd2ce9b7ccfa634c0eb229de5a6558f2cc32 100644
+index e42f61d067f2c372d8c9dbf9986b5a22aa7f4176..d4b23cf4300c5162e1a0e0f69ad68cf930d55ca9 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkTaskScheduler.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkTaskScheduler.java
-@@ -335,6 +335,10 @@ public final class ChunkTaskScheduler {
+@@ -339,6 +339,10 @@ public final class ChunkTaskScheduler {
          ((ChunkSystemMinecraftServer)this.world.getServer()).moonrise$setChunkSystemCrash(new RuntimeException("Chunk system crash propagated from unrecoverableChunkSystemFailure", reportedException));
      }
  
@@ -19,7 +19,7 @@ index 7fe639284f81cbd11f5c7bf6839ab9cadcd79e79..3220dd2ce9b7ccfa634c0eb229de5a65
      public boolean executeMainThreadTask() {
          TickThread.ensureTickThread(this.world, "Cannot execute main thread task off-main");
          return this.mainThreadExecutor.executeTask();
-@@ -587,9 +591,34 @@ public final class ChunkTaskScheduler {
+@@ -591,9 +595,34 @@ public final class ChunkTaskScheduler {
  
      public void scheduleChunkLoad(final int chunkX, final int chunkZ, final ChunkStatus toStatus, final boolean addTicket,
                                    final Priority priority, final Consumer<ChunkAccess> onComplete) {
@@ -56,10 +56,10 @@ index 7fe639284f81cbd11f5c7bf6839ab9cadcd79e79..3220dd2ce9b7ccfa634c0eb229de5a65
              return;
          }
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index f945eb604dc745307a2ab5bd168405c8b57ef128..99ac3bbf4834d6a048e529ccd6414dd008e1560f 100644
+index 1626107cf03d60424fa455f6e7277f3ccfeb97b2..fcb5f0959ab4bcc75d8ad112b0c2f144e231be29 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -1068,6 +1068,10 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1076,6 +1076,10 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          }
      }
  
@@ -70,7 +70,7 @@ index f945eb604dc745307a2ab5bd168405c8b57ef128..99ac3bbf4834d6a048e529ccd6414dd0
      // Loom start - owner-domain save transaction
      public CompletableFuture<Boolean> saveEverythingAsync(final boolean silent, final boolean flush, final boolean force) {
          net.minecraft.server.threading.runtime.OwnerDomainExecutor.assertGlobalOwner(this, "save-everything-async");
-@@ -1216,6 +1220,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1224,6 +1228,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
              this.cancelRecordingMetrics();
          }
  
@@ -78,7 +78,7 @@ index f945eb604dc745307a2ab5bd168405c8b57ef128..99ac3bbf4834d6a048e529ccd6414dd0
          LOGGER.info("Stopping server");
          Commands.COMMAND_SENDING_POOL.shutdownNow(); // Paper - Perf: Async command map building; Shutdown and don't bother finishing
          // CraftBukkit start
-@@ -1314,11 +1319,11 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1322,11 +1327,11 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
      }
      public void halt(final boolean wait, final boolean isRestarting) {
          // Loom start - do not close region storage while a non-blocking durability barrier owns it
@@ -92,7 +92,7 @@ index f945eb604dc745307a2ab5bd168405c8b57ef128..99ac3bbf4834d6a048e529ccd6414dd0
                      try {
                          net.minecraft.server.threading.runtime.OwnerDomainExecutor.execute(
                              net.minecraft.server.threading.runtime.OwnerDomainExecutor.global(this, "shutdown-after-save"),
-@@ -1960,6 +1965,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1971,6 +1976,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
      }
  
      protected void tickServerTraced(final BooleanSupplier haveTime) {
@@ -100,7 +100,7 @@ index f945eb604dc745307a2ab5bd168405c8b57ef128..99ac3bbf4834d6a048e529ccd6414dd0
          org.spigotmc.WatchdogThread.tick(); // Spigot
          long nano = Util.getNanos();
          int emptyTickThreshold = this.pauseWhenEmptySeconds() * 20;
-@@ -2324,11 +2330,16 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2336,11 +2342,16 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
      }
  
      public void removeLevel(ServerLevel level) {
@@ -111,7 +111,7 @@ index f945eb604dc745307a2ab5bd168405c8b57ef128..99ac3bbf4834d6a048e529ccd6414dd0
 +    public void detachLevel(ServerLevel level) {
 +        net.minecraft.server.threading.runtime.OwnerDomainExecutor.assertGlobalOwner(this, "detach-world");
          Map<ResourceKey<Level>, ServerLevel> oldLevels = this.levels;
-         Map<ResourceKey<Level>, ServerLevel> newLevels = Maps.newLinkedHashMap(oldLevels);
+         Map<ResourceKey<Level>, ServerLevel> newLevels = new LinkedHashMap<>(oldLevels);
          newLevels.remove(level.dimension());
          this.levels = Collections.unmodifiableMap(newLevels);
 -        net.minecraft.server.threading.TickRegions.clearWorldState(level);
@@ -119,7 +119,7 @@ index f945eb604dc745307a2ab5bd168405c8b57ef128..99ac3bbf4834d6a048e529ccd6414dd0
      // CraftBukkit end
  
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index d18b5515a3e4c907b9de7c1222f6cb48faa27937..3f936e2369f612a98b71f6e91db204bde3b65d25 100644
+index 423442f838f299fa26ade5e001921f4235ead727..4521edd17ed73e579116d80cc8a169df11fbaf0a 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
 @@ -615,6 +615,12 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
@@ -136,10 +136,10 @@ index d18b5515a3e4c907b9de7c1222f6cb48faa27937..3f936e2369f612a98b71f6e91db204bd
          final MinecraftServer server,
          final Executor executor,
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index d44706c1b7033569662e7c8cc25b85663567d3c6..833fc4ff17c02fdc2a0f80391285cbc00c970446 100644
+index 3da1de14c83659eae9fef934f47f813a2f6dc0f9..6f13a7697e14599ee284c28fc77918e284f6900a 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
-@@ -1709,104 +1709,109 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1761,105 +1761,110 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
  
      @Override
      public @Nullable ServerPlayer teleport(TeleportTransition transition) { // Paper - make non-final
@@ -171,9 +171,9 @@ index d44706c1b7033569662e7c8cc25b85663567d3c6..833fc4ff17c02fdc2a0f80391285cbc0
 -        final org.bukkit.event.player.PlayerTeleportEvent tpEvent;
 -        // Paper start - gateway-specific teleport event
 -        if (this.portalProcess != null && this.portalProcess.isSamePortal(((net.minecraft.world.level.block.EndGatewayBlock) net.minecraft.world.level.block.Blocks.END_GATEWAY)) && this.level().getBlockEntity(this.portalProcess.getEntryPosition()) instanceof net.minecraft.world.level.block.entity.TheEndGatewayBlockEntity theEndGatewayBlockEntity) {
--            tpEvent = new com.destroystokyo.paper.event.player.PlayerTeleportEndGatewayEvent(this.getBukkitEntity(), enter, exit.clone(), new org.bukkit.craftbukkit.block.CraftEndGateway(this.level().getWorld(), theEndGatewayBlockEntity));
+-            tpEvent = new com.destroystokyo.paper.event.player.PlayerTeleportEndGatewayEvent(this.getBukkitEntity(), enter, exit.clone(), new org.bukkit.craftbukkit.block.CraftEndGateway(this.level().getWorld(), theEndGatewayBlockEntity, true));
 -        } else {
--            tpEvent = new org.bukkit.event.player.PlayerTeleportEvent(this.getBukkitEntity(), enter, exit.clone(), transition.cause());
+-            tpEvent = new org.bukkit.event.player.PlayerTeleportEvent(this.getBukkitEntity(), enter, exit.clone(), transition.cause(), org.bukkit.craftbukkit.entity.CraftEntity.relativesToAPI(transition.relatives())); // Paper - Teleport API
 -        }
 -        // Paper end - gateway-specific teleport event
 -        org.bukkit.Bukkit.getServer().getPluginManager().callEvent(tpEvent);
@@ -209,9 +209,9 @@ index d44706c1b7033569662e7c8cc25b85663567d3c6..833fc4ff17c02fdc2a0f80391285cbc0
 +            final org.bukkit.event.player.PlayerTeleportEvent tpEvent;
 +            // Paper start - gateway-specific teleport event
 +            if (this.portalProcess != null && this.portalProcess.isSamePortal(((net.minecraft.world.level.block.EndGatewayBlock) net.minecraft.world.level.block.Blocks.END_GATEWAY)) && this.level().getBlockEntity(this.portalProcess.getEntryPosition()) instanceof net.minecraft.world.level.block.entity.TheEndGatewayBlockEntity theEndGatewayBlockEntity) {
-+                tpEvent = new com.destroystokyo.paper.event.player.PlayerTeleportEndGatewayEvent(this.getBukkitEntity(), enter, exit.clone(), new org.bukkit.craftbukkit.block.CraftEndGateway(this.level().getWorld(), theEndGatewayBlockEntity));
++                tpEvent = new com.destroystokyo.paper.event.player.PlayerTeleportEndGatewayEvent(this.getBukkitEntity(), enter, exit.clone(), new org.bukkit.craftbukkit.block.CraftEndGateway(this.level().getWorld(), theEndGatewayBlockEntity, true));
 +            } else {
-+                tpEvent = new org.bukkit.event.player.PlayerTeleportEvent(this.getBukkitEntity(), enter, exit.clone(), transition.cause());
++                tpEvent = new org.bukkit.event.player.PlayerTeleportEvent(this.getBukkitEntity(), enter, exit.clone(), transition.cause(), org.bukkit.craftbukkit.entity.CraftEntity.relativesToAPI(transition.relatives())); // Paper - Teleport API
 +            }
 +            // Paper end - gateway-specific teleport event
 +            org.bukkit.Bukkit.getServer().getPluginManager().callEvent(tpEvent);
@@ -243,6 +243,7 @@ index d44706c1b7033569662e7c8cc25b85663567d3c6..833fc4ff17c02fdc2a0f80391285cbc0
 +            final TeleportTransition dimensionTransition = transition;
 +            this.isChangingDimension = true;
 +            LevelData levelData = destinationLevel.getLevelData();
++            this.connection.restartClientLoadTimerAfterRespawn(); // Paper - reset client world load status on cross-dimension teleport
 +            this.connection.send(new ClientboundRespawnPacket(this.createCommonSpawnInfo(destinationLevel), ClientboundRespawnPacket.KEEP_ALL_DATA));
 +            this.connection.send(new ClientboundChangeDifficultyPacket(levelData.getDifficulty(), levelData.isDifficultyLocked()));
 +            PlayerList playerList = this.server.getPlayerList();
@@ -272,6 +273,7 @@ index d44706c1b7033569662e7c8cc25b85663567d3c6..833fc4ff17c02fdc2a0f80391285cbc0
 -        final TeleportTransition dimensionTransition = transition;
 -        this.isChangingDimension = true;
 -        LevelData levelData = destinationLevel.getLevelData();
+-        this.connection.restartClientLoadTimerAfterRespawn(); // Paper - reset client world load status on cross-dimension teleport
 -        this.connection.send(new ClientboundRespawnPacket(this.createCommonSpawnInfo(destinationLevel), ClientboundRespawnPacket.KEEP_ALL_DATA));
 -        this.connection.send(new ClientboundChangeDifficultyPacket(levelData.getDifficulty(), levelData.isDifficultyLocked()));
 -        PlayerList playerList = this.server.getPlayerList();
@@ -569,10 +571,10 @@ index 0000000000000000000000000000000000000000..307a84f889a3d7e2db187e80bce99229
 +    }
 +}
 diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
-index 727725aca6cfedebded05814c76808047938641d..c17a85b4551720e764b8046432aea72c35448605 100644
+index 91145642e8616b96333920c77f2b9f16eed05d85..c6ac91a8f37fb023991f7cd74711a0cd42fce16f 100644
 --- a/net/minecraft/server/players/PlayerList.java
 +++ b/net/minecraft/server/players/PlayerList.java
-@@ -957,109 +957,113 @@ public abstract class PlayerList {
+@@ -956,110 +956,114 @@ public abstract class PlayerList {
          final ServerPlayer.@Nullable RespawnConfig respawnConfig
      ) {
          net.minecraft.server.threading.runtime.OwnerDomainExecutor.assertGlobalOwner(this.server, "player-respawn-transfer");
@@ -605,6 +607,7 @@ index 727725aca6cfedebded05814c76808047938641d..c17a85b4551720e764b8046432aea72c
 -        player.setServerLevel(level);
 -        player.unsetRemoved();
 -        player.setShiftKeyDown(false);
+-        player.connection.restartClientLoadTimerAfterRespawn();
 -        // Paper end
 -        Vec3 pos = respawnInfo.position();
 -        player.snapTo(pos.x, pos.y, pos.z, respawnInfo.yRot(), respawnInfo.xRot());
@@ -706,6 +709,7 @@ index 727725aca6cfedebded05814c76808047938641d..c17a85b4551720e764b8046432aea72c
 +            player.setServerLevel(level);
 +            player.unsetRemoved();
 +            player.setShiftKeyDown(false);
++            player.connection.restartClientLoadTimerAfterRespawn();
 +            // Paper end
 +            Vec3 pos = respawnInfo.position();
 +            player.snapTo(pos.x, pos.y, pos.z, respawnInfo.yRot(), respawnInfo.xRot());
@@ -941,10 +945,10 @@ index 20043882ecb2d1f5b81a1f7cf89022fa129e0df6..f31d307312d051c664f47eb0aa263e02
              recordInline(owner);
              try {
 diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
-index c8d1867229087ef1a6b3c93ffa47d86a11297439..2b1c1fd5469bd4f2ea63281c26ea22515dce17df 100644
+index 24748b83da2539519e184a99178135de15f3829c..dc68ed20d5935fe9dfb6872a6bdb7a50c070fcee 100644
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
-@@ -4450,74 +4450,80 @@ public abstract class Entity
+@@ -4461,74 +4461,80 @@ public abstract class Entity
      }
  
      public @Nullable Entity teleport(TeleportTransition transition) { // Paper - remove param final
@@ -962,7 +966,7 @@ index c8d1867229087ef1a6b3c93ffa47d86a11297439..2b1c1fd5469bd4f2ea63281c26ea2251
 -            // Paper start - gateway-specific teleport event
 -            final org.bukkit.event.entity.EntityTeleportEvent teleEvent;
 -            if (this.portalProcess != null && this.portalProcess.isSamePortal(((net.minecraft.world.level.block.EndGatewayBlock) Blocks.END_GATEWAY)) && this.level.getBlockEntity(this.portalProcess.getEntryPosition()) instanceof net.minecraft.world.level.block.entity.TheEndGatewayBlockEntity theEndGatewayBlockEntity) {
--                teleEvent = new com.destroystokyo.paper.event.entity.EntityTeleportEndGatewayEvent(this.getBukkitEntity(), this.getBukkitEntity().getLocation(), to, new org.bukkit.craftbukkit.block.CraftEndGateway(to.getWorld(), theEndGatewayBlockEntity));
+-                teleEvent = new com.destroystokyo.paper.event.entity.EntityTeleportEndGatewayEvent(this.getBukkitEntity(), this.getBukkitEntity().getLocation(), to, new org.bukkit.craftbukkit.block.CraftEndGateway(to.getWorld(), theEndGatewayBlockEntity, true));
 -                teleEvent.callEvent();
 -            } else {
 -                teleEvent = org.bukkit.craftbukkit.event.CraftEventFactory.callEntityTeleportEvent(this, to);
@@ -1014,7 +1018,7 @@ index c8d1867229087ef1a6b3c93ffa47d86a11297439..2b1c1fd5469bd4f2ea63281c26ea2251
 +                // Paper start - gateway-specific teleport event
 +                final org.bukkit.event.entity.EntityTeleportEvent teleEvent;
 +                if (this.portalProcess != null && this.portalProcess.isSamePortal(((net.minecraft.world.level.block.EndGatewayBlock) Blocks.END_GATEWAY)) && this.level.getBlockEntity(this.portalProcess.getEntryPosition()) instanceof net.minecraft.world.level.block.entity.TheEndGatewayBlockEntity theEndGatewayBlockEntity) {
-+                    teleEvent = new com.destroystokyo.paper.event.entity.EntityTeleportEndGatewayEvent(this.getBukkitEntity(), this.getBukkitEntity().getLocation(), to, new org.bukkit.craftbukkit.block.CraftEndGateway(to.getWorld(), theEndGatewayBlockEntity));
++                    teleEvent = new com.destroystokyo.paper.event.entity.EntityTeleportEndGatewayEvent(this.getBukkitEntity(), this.getBukkitEntity().getLocation(), to, new org.bukkit.craftbukkit.block.CraftEndGateway(to.getWorld(), theEndGatewayBlockEntity, true));
 +                    teleEvent.callEvent();
 +                } else {
 +                    teleEvent = org.bukkit.craftbukkit.event.CraftEventFactory.callEntityTeleportEvent(this, to);
@@ -1088,10 +1092,10 @@ index c8d1867229087ef1a6b3c93ffa47d86a11297439..2b1c1fd5469bd4f2ea63281c26ea2251
      }
  
 diff --git a/net/minecraft/world/level/storage/SavedDataStorage.java b/net/minecraft/world/level/storage/SavedDataStorage.java
-index 528d7abcba6222a737fa7689ee835ad2059b18bc..69e2f50406b79071707b0615b17d646124629ec9 100644
+index 395ddf1b6d5921f87339feef961429a1a6ca0dfb..487a7114dbda710b1d1e0914e41555faf1aba63f 100644
 --- a/net/minecraft/world/level/storage/SavedDataStorage.java
 +++ b/net/minecraft/world/level/storage/SavedDataStorage.java
-@@ -214,6 +214,7 @@ public class SavedDataStorage implements AutoCloseable {
+@@ -215,6 +215,7 @@ public class SavedDataStorage implements AutoCloseable {
              NbtIo.writeCompressed(tag, path);
          } catch (IOException e) {
              LOGGER.error("Could not save data to {}", path.getFileName(), e);
@@ -1099,7 +1103,7 @@ index 528d7abcba6222a737fa7689ee835ad2059b18bc..69e2f50406b79071707b0615b17d6461
          }
      }
  
-@@ -221,6 +222,13 @@ public class SavedDataStorage implements AutoCloseable {
+@@ -228,6 +229,13 @@ public class SavedDataStorage implements AutoCloseable {
          this.scheduleSave().join();
      }
  

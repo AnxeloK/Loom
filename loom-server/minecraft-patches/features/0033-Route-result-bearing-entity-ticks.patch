@@ -5,10 +5,10 @@ Subject: [PATCH] Route result-bearing entity ticks
 
 
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index 1b10a17b09d62423ec70044b740cf5b3a5726c12..c24a8a2b926601cba21daffce336efcd3e3cc54d 100644
+index 4f9429f8e7352c74fa636b78e217b57b6972ae5a..c601a98a4e29df20c9df186a221792f47c68c498 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
-@@ -1491,13 +1491,25 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1490,13 +1490,25 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
          this.guardEntityTick(this.tickNonPassengerConsumer, entity);
      }
  
@@ -40,7 +40,7 @@ index 1b10a17b09d62423ec70044b740cf5b3a5726c12..c24a8a2b926601cba21daffce336efcd
      }
  
      // Tick entities bucketed by region, running non-adjacent regions concurrently. The non-adjacency
-@@ -1622,7 +1634,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1621,7 +1633,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
              loomEntityDiagnostics.record(LoomTickSectionDiagnostics.ENTITY_REPLAY, System.nanoTime() - loomReplayStart);
          }
          // The parallel phase has joined; we are back on the world-owning thread holding the full-level lease.
@@ -50,10 +50,10 @@ index 1b10a17b09d62423ec70044b740cf5b3a5726c12..c24a8a2b926601cba21daffce336efcd
              for (int i = 0, n = ownerTick.size(); i < n; ++i) {
                  this.tickOneEntity(ownerTick.get(i));
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index ce4306652209372e68243ecdbf73f82832b57d40..a1b5815050cc6100739eb4848ded4160635e9eb0 100644
+index 1324679cb60778f5d57c4ade6d0988787897b906..3d5979c49e18088269df4fed8b37222443616dac 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
-@@ -723,6 +723,15 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -770,6 +770,15 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          return new ServerItemCooldowns(this);
      }
  
@@ -70,10 +70,10 @@ index ce4306652209372e68243ecdbf73f82832b57d40..a1b5815050cc6100739eb4848ded4160
      public void tick() {
          // CraftBukkit start
 diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
-index e25eebd203ed32c8708b16524cdcaa3a411e9cc8..435b625e67ffa02947b8f094820ccc9028f32ca2 100644
+index 513dc3d1ea6bb08824169694692df5c7b1ee9cff..1873cff49428ca8eb267f4ff4377a6484fd5d5d8 100644
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
-@@ -5545,6 +5545,12 @@ public abstract class Entity
+@@ -5584,6 +5584,12 @@ public abstract class Entity
          return false;
      }
  
@@ -87,7 +87,7 @@ index e25eebd203ed32c8708b16524cdcaa3a411e9cc8..435b625e67ffa02947b8f094820ccc90
          return true;
      }
 diff --git a/net/minecraft/world/entity/monster/Enderman.java b/net/minecraft/world/entity/monster/Enderman.java
-index 24085db3c0ab92a67e1857c9c03be6c6507d78c9..f2e77d1f08ca5799d4875de7f886f35e1df2d375 100644
+index 91f9694c0f99e9213b40b42c33e63754d5be9f6a..57e8e13b1c64d6baae754d72a6a8d1bc7b9ed62e 100644
 --- a/net/minecraft/world/entity/monster/Enderman.java
 +++ b/net/minecraft/world/entity/monster/Enderman.java
 @@ -265,6 +265,12 @@ public class Enderman extends Monster implements NeutralMob {

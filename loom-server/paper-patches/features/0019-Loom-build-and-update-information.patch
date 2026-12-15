@@ -600,10 +600,10 @@ index 74ffdc823e66fc5ec027c4b7c462382bcbfe2be2..a4e710a97b0ae306688d6f0dc0030d1b
          sb.append(this.minecraftVersionId);
          sb.append('-');
 diff --git a/src/main/java/io/papermc/paper/configuration/Configurations.java b/src/main/java/io/papermc/paper/configuration/Configurations.java
-index b2c5e5cc2e798ac10c1c9cded65e1f8171a6cf98..67a876a183ccc2a007e5d56df455af7c012cff19 100644
+index d1082c8cbd93902ab8f14f5145d24f137c995de1..3d5b7c0225c0de4a7b5b0e4333d1d40a43f1d157 100644
 --- a/src/main/java/io/papermc/paper/configuration/Configurations.java
 +++ b/src/main/java/io/papermc/paper/configuration/Configurations.java
-@@ -112,7 +112,7 @@ public abstract class Configurations<G, W> {
+@@ -163,7 +163,7 @@ public abstract class Configurations<G, W> {
              loader.save(node);
          } catch (ConfigurateException ex) {
              if (ex.getCause() instanceof AccessDeniedException) {
@@ -613,11 +613,11 @@ index b2c5e5cc2e798ac10c1c9cded65e1f8171a6cf98..67a876a183ccc2a007e5d56df455af7c
          }
      }
 diff --git a/src/main/java/io/papermc/paper/configuration/PaperConfigurations.java b/src/main/java/io/papermc/paper/configuration/PaperConfigurations.java
-index de9a78d5b20d13a114591e986e990b4bd973097a..7d885aaf33462366d94d5688c3e0fb3fa31c5b4f 100644
+index 59c881bee3313a88df158de375507990ad9dfe59..30b4b72c26d320f7587836d33816de4ed25fde4f 100644
 --- a/src/main/java/io/papermc/paper/configuration/PaperConfigurations.java
 +++ b/src/main/java/io/papermc/paper/configuration/PaperConfigurations.java
-@@ -98,39 +98,37 @@ public class PaperConfigurations extends Configurations<GlobalConfiguration, Wor
-     private static final String BACKUP_DIR ="legacy-backup";
+@@ -110,39 +110,37 @@ public class PaperConfigurations extends Configurations<GlobalConfiguration, Wor
+     public static final String CONFIG_DIR = "config";
  
      private static final String GLOBAL_HEADER = String.format("""
 -            This is the global configuration file for Paper.
@@ -667,27 +667,6 @@ index de9a78d5b20d13a114591e986e990b4bd973097a..7d885aaf33462366d94d5688c3e0fb3f
          This file may start empty but can be filled with settings to override ones in the %s/%s
  
          For more information, see https://docs.papermc.io/paper/reference/configuration/#per-world-configuration
-@@ -367,17 +365,17 @@ public class PaperConfigurations extends Configurations<GlobalConfiguration, Wor
-             final String legacyFileName = legacyConfig.getFileName().toString();
-             try {
-                 if (Files.exists(configDir) && !Files.isDirectory(configDir)) {
--                    throw new RuntimeException("Paper needs to create a '" + configDir.toAbsolutePath() + "' folder. You already have a non-directory named '" + configDir.toAbsolutePath() + "'. Please remove it and restart the server.");
-+                    throw new RuntimeException("Loom needs to create a '" + configDir.toAbsolutePath() + "' folder. You already have a non-directory named '" + configDir.toAbsolutePath() + "'. Please remove it and restart the server.");
-                 }
-                 final Path backupDir = configDir.resolve(BACKUP_DIR);
-                 if (Files.exists(backupDir) && !Files.isDirectory(backupDir)) {
--                    throw new RuntimeException("Paper needs to create a '" + BACKUP_DIR + "' directory in the '" + configDir.toAbsolutePath() + "' folder. You already have a non-directory named '" + BACKUP_DIR + "'. Please remove it and restart the server.");
-+                    throw new RuntimeException("Loom needs to create a '" + BACKUP_DIR + "' directory in the '" + configDir.toAbsolutePath() + "' folder. You already have a non-directory named '" + BACKUP_DIR + "'. Please remove it and restart the server.");
-                 }
-                 createDirectoriesSymlinkAware(backupDir);
-                 final String backupFileName = legacyFileName + ".old";
-                 final Path legacyConfigBackup = backupDir.resolve(backupFileName);
-                 if (Files.exists(legacyConfigBackup) && !Files.isRegularFile(legacyConfigBackup)) {
--                    throw new RuntimeException("Paper needs to create a '" + backupFileName + "' file in the '" + backupDir.toAbsolutePath() + "' folder. You already have a non-file named '" + backupFileName + "'. Please remove it and restart the server.");
-+                    throw new RuntimeException("Loom needs to create a '" + backupFileName + "' file in the '" + backupDir.toAbsolutePath() + "' folder. You already have a non-file named '" + backupFileName + "'. Please remove it and restart the server.");
-                 }
-                 Files.move(legacyConfig.toRealPath(), legacyConfigBackup, StandardCopyOption.REPLACE_EXISTING); // make backup
-                 if (Files.isSymbolicLink(legacyConfig)) {
 diff --git a/src/main/java/io/papermc/paper/plugin/entrypoint/strategy/modern/LoadOrderTree.java b/src/main/java/io/papermc/paper/plugin/entrypoint/strategy/modern/LoadOrderTree.java
 index 28de97623fdcbbcb8ca9fd5e995448b5d67288d6..d0227e7b3b3123bd9983ca6f8a75d60ad6397b4d 100644
 --- a/src/main/java/io/papermc/paper/plugin/entrypoint/strategy/modern/LoadOrderTree.java
@@ -714,35 +693,8 @@ index 26422904751647a061397ce978bba752149003cd..c964b800300e2a617b3ec4ec47dc819a
          LOGGER.error("If you would like to still load these plugins, acknowledging that there may be unexpected plugin loading issues, run the server with -Dpaper.useLegacyPluginLoading=true");
  
          if (this.throwOnCycle()) {
-diff --git a/src/main/java/org/spigotmc/SpigotConfig.java b/src/main/java/org/spigotmc/SpigotConfig.java
-index bcabc539a8742587e8ee43a15eb2c05c8a4f552f..5e06c7a9c4679fedbef5026842b680f53752e8ee 100644
---- a/src/main/java/org/spigotmc/SpigotConfig.java
-+++ b/src/main/java/org/spigotmc/SpigotConfig.java
-@@ -33,17 +33,16 @@ public class SpigotConfig {
- 
-     private static File CONFIG_FILE;
-     private static final String HEADER = """
--        This is the Spigot configuration file for Paper.
-+        This is the Spigot configuration file for Loom.
-         As you can see, there's tons to configure. Some options may impact gameplay, so use
-         with caution, and make sure you know what each option does before configuring.
-         
--        If you need help with the configuration or have any questions related to Paper,
--        join us in our Discord or check the docs page.
-+        For Loom setup and support, use the project documentation and issue tracker.
-         
-         File Reference: https://docs.papermc.io/paper/reference/spigot-configuration/
--        Docs: https://docs.papermc.io/
--        Discord: https://discord.gg/papermc
--        Website: https://papermc.io/
-+        Loom Docs: https://github.com/AnxeloK/Loom#documentation
-+        Support: https://github.com/AnxeloK/Loom/issues
-+        Website: https://github.com/AnxeloK/Loom
-         """;
-     /*========================================================================*/
-     public static YamlConfiguration config;
 diff --git a/src/main/java/org/spigotmc/WatchdogThread.java b/src/main/java/org/spigotmc/WatchdogThread.java
-index fc51d410d45a4c2010c2d27cb793e2e1aacfaa74..ac1f10c0bfb6a7e35951c25462508f7dde631089 100644
+index 3aeced217d835572ec9d28061c20b80f2e2ee7a7..1c91c91853c6a0a949ee30c0f4adc58bd9365127 100644
 --- a/src/main/java/org/spigotmc/WatchdogThread.java
 +++ b/src/main/java/org/spigotmc/WatchdogThread.java
 @@ -35,7 +35,7 @@ public class WatchdogThread extends ca.spottedleaf.moonrise.common.util.TickThre
@@ -763,7 +715,7 @@ index fc51d410d45a4c2010c2d27cb793e2e1aacfaa74..ac1f10c0bfb6a7e35951c25462508f7d
                      logger.log(Level.SEVERE, "If you see a plugin in the Server thread dump below, then please report it to that author");
                      logger.log(Level.SEVERE, "\t *Especially* if it looks like HTTP or MySQL operations are occurring");
                      logger.log(Level.SEVERE, "If you see a world save or edit, then it means you did far more than your server can handle at once");
-                     logger.log(Level.SEVERE, "\t If this is the case, consider increasing timeout-time in spigot.yml but note that this will replace the crash with LARGE lag spikes");
+                     logger.log(Level.SEVERE, "\t If this is the case, consider increasing watchdog.timeout-seconds in paper-global.yml but note that this will replace the crash with LARGE lag spikes");
 -                    logger.log(Level.SEVERE, "If you are unsure or still think this is a Paper bug, please report this to https://github.com/PaperMC/Paper/issues");
 +                    logger.log(Level.SEVERE, "Report reproducible Loom server issues to https://github.com/AnxeloK/Loom/issues");
                      logger.log(Level.SEVERE, "Be sure to include ALL relevant console errors and Minecraft crash reports");

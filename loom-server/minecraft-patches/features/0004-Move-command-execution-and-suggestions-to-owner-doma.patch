@@ -6,26 +6,23 @@ Subject: [PATCH] Move command execution and suggestions to owner-domain
 
 
 diff --git a/net/minecraft/commands/Commands.java b/net/minecraft/commands/Commands.java
-index fb816ac65e382eac207afd56185a73c440c6245a..e04338b27463088a16120a890059799dce851290 100644
+index b657a1c1ca3c0a7fcc05f4460daf51765cb347cd..2805c792626652cafc331a85ccc5b52c900b4211 100644
 --- a/net/minecraft/commands/Commands.java
 +++ b/net/minecraft/commands/Commands.java
-@@ -371,9 +371,9 @@ public class Commands {
+@@ -350,7 +350,7 @@ public class Commands {
      }
  
-     public void performCommand(final ParseResults<CommandSourceStack> command, final String commandString, final boolean throwCommandError) {
+     public static void performCommand(final CommandSourceStack executionContext, final ParseBox.Result command, final String commandString, final boolean throwCommandError) {
 -        org.spigotmc.AsyncCatcher.catchOp("Cannot perform command async");
--        // Paper end
-         CommandSourceStack sender = command.getContext().getSource();
-+        net.minecraft.server.threading.runtime.OwnerDomainExecutor.assertGlobalOwner(sender.getServer(), "command execution");
-+        // Paper end
++        net.minecraft.server.threading.runtime.OwnerDomainExecutor.assertGlobalOwner(executionContext.getServer(), "command execution");
+         // Paper end
          Profiler.get().push(() -> "/" + commandString);
-         ContextChain<CommandSourceStack> commandChain = finishParsing(command, commandString, sender);
- 
+         ContextChain<CommandSourceStack> commandChain = finishParsing(command, executionContext);
 diff --git a/net/minecraft/server/commands/FetchProfileCommand.java b/net/minecraft/server/commands/FetchProfileCommand.java
-index 2963f5b9125e9592fe6daa87b87e1280f27d1147..1f3eaeeaad26fc01468d406515624f59bdd24f30 100644
+index 10595d1bbe9efbeb1d9440c6279a3fda3620898c..cda74e4248abea95ee3bcdd483cfde9579356ea9 100644
 --- a/net/minecraft/server/commands/FetchProfileCommand.java
 +++ b/net/minecraft/server/commands/FetchProfileCommand.java
-@@ -127,7 +127,8 @@ public class FetchProfileCommand {
+@@ -128,7 +128,8 @@ public class FetchProfileCommand {
                  () -> {
                      Component nameComponent = Component.literal(name);
                      Optional<GameProfile> result = resolver.fetchByName(name);
@@ -35,7 +32,7 @@ index 2963f5b9125e9592fe6daa87b87e1280f27d1147..1f3eaeeaad26fc01468d406515624f59
                          () -> result.ifPresentOrElse(
                              profile -> reportResolvedProfile(source, profile, "commands.fetchprofile.name.success", nameComponent),
                              () -> source.sendFailure(Component.translatable("commands.fetchprofile.name.failure", nameComponent))
-@@ -146,7 +147,8 @@ public class FetchProfileCommand {
+@@ -147,7 +148,8 @@ public class FetchProfileCommand {
                  () -> {
                      Component idComponent = Component.translationArg(id);
                      Optional<GameProfile> result = resolver.fetchById(id);
@@ -46,10 +43,10 @@ index 2963f5b9125e9592fe6daa87b87e1280f27d1147..1f3eaeeaad26fc01468d406515624f59
                              profile -> reportResolvedProfile(source, profile, "commands.fetchprofile.id.success", idComponent),
                              () -> source.sendFailure(Component.translatable("commands.fetchprofile.id.failure", idComponent))
 diff --git a/net/minecraft/server/commands/FillCommand.java b/net/minecraft/server/commands/FillCommand.java
-index c8c8ee85004d965f77a00edb033e1863fc03833a..4f4722bfc709e3cf78487658a9626a953e8857a7 100644
+index acb18be8151a13c5e155e0b9aebf09420f4edf06..480232cee034d4c86b2deef279202168e8798df6 100644
 --- a/net/minecraft/server/commands/FillCommand.java
 +++ b/net/minecraft/server/commands/FillCommand.java
-@@ -169,11 +169,37 @@ public class FillCommand {
+@@ -166,11 +166,37 @@ public class FillCommand {
              throw ERROR_AREA_TOO_LARGE.create(limit, area);
          }
  
@@ -83,16 +80,16 @@ index c8c8ee85004d965f77a00edb033e1863fc03833a..4f4722bfc709e3cf78487658a9626a95
          record UpdatedPosition(BlockPos pos, BlockState oldState) {
          }
  
-         List<UpdatedPosition> updatePositions = Lists.newArrayList();
+         List<UpdatedPosition> updatePositions = new ArrayList<>();
 -        ServerLevel level = source.getLevel();
-         if (level.isDebug()) {
-             throw ERROR_FAILED.create();
-         }
+         int count = 0;
+ 
+         for (BlockPos pos : BlockPos.betweenClosed(region.minX(), region.minY(), region.minZ(), region.maxX(), region.maxY(), region.maxZ())) {
 diff --git a/net/minecraft/server/commands/KillCommand.java b/net/minecraft/server/commands/KillCommand.java
-index 0b4040aab19c3d131bb12e2b5a146a1380c242a5..2b23a6972fad3d4229d71604678b87106dc1ebcc 100644
+index 3931122cc7c37f746f4e9ce3d19c22fc8f1bedad..9ebcf0a23ca411fbaeaed3e402cb34622a0be8ba 100644
 --- a/net/minecraft/server/commands/KillCommand.java
 +++ b/net/minecraft/server/commands/KillCommand.java
-@@ -8,7 +8,11 @@ import net.minecraft.commands.CommandSourceStack;
+@@ -9,7 +9,11 @@ import net.minecraft.commands.CommandSourceStack;
  import net.minecraft.commands.Commands;
  import net.minecraft.commands.arguments.EntityArgument;
  import net.minecraft.network.chat.Component;
@@ -104,7 +101,7 @@ index 0b4040aab19c3d131bb12e2b5a146a1380c242a5..2b23a6972fad3d4229d71604678b8710
  
  public class KillCommand {
      private static final CommandResponseTracker.Messages<Entity> RESPONSE_KILL = CommandResponseTracker.messages(
-@@ -29,10 +33,21 @@ public class KillCommand {
+@@ -30,10 +34,21 @@ public class KillCommand {
          CommandResponseTracker<Entity> tracker = CommandResponseTracker.create();
  
          for (Entity entity : victims) {
@@ -128,7 +125,7 @@ index 0b4040aab19c3d131bb12e2b5a146a1380c242a5..2b23a6972fad3d4229d71604678b8710
 +    }
  }
 diff --git a/net/minecraft/server/commands/SetBlockCommand.java b/net/minecraft/server/commands/SetBlockCommand.java
-index 785112128803792e1ce821d3da37d6bac6cd3f44..d924f096953ced6babf907dab47812be5570b137 100644
+index 362825544a1f9c3f6d8eac8dbd127cf2ae8ff276..816b47c10f80a50dfefb7114504cb866dc83475f 100644
 --- a/net/minecraft/server/commands/SetBlockCommand.java
 +++ b/net/minecraft/server/commands/SetBlockCommand.java
 @@ -106,7 +106,31 @@ public class SetBlockCommand {
@@ -161,11 +158,11 @@ index 785112128803792e1ce821d3da37d6bac6cd3f44..d924f096953ced6babf907dab47812be
 +        final @Nullable Predicate<BlockInWorld> predicate,
 +        final boolean strict
 +    ) throws CommandSyntaxException {
-         if (level.isDebug()) {
+         if (predicate != null && !predicate.test(new BlockInWorld(level, pos, true))) {
              throw ERROR_FAILED.create();
          }
 diff --git a/net/minecraft/server/commands/TeleportCommand.java b/net/minecraft/server/commands/TeleportCommand.java
-index 97acb0c6ff95a04405eeebc9835ddb84f818128d..5530c1df469a081789faa058c4e64c8fa03b14d7 100644
+index 5fcfe61bc70938d7f4189caf170f7f179d052f1c..b812cd5772c56a8d63d35c4370914d4f74e155da 100644
 --- a/net/minecraft/server/commands/TeleportCommand.java
 +++ b/net/minecraft/server/commands/TeleportCommand.java
 @@ -9,6 +9,7 @@ import java.util.Collections;
@@ -173,10 +170,10 @@ index 97acb0c6ff95a04405eeebc9835ddb84f818128d..5530c1df469a081789faa058c4e64c8f
  import java.util.Locale;
  import java.util.Set;
 +import java.util.function.BooleanSupplier;
+ import net.minecraft.commands.CommandPermissionLevels;
  import net.minecraft.commands.CommandSourceStack;
  import net.minecraft.commands.Commands;
- import net.minecraft.commands.arguments.EntityAnchorArgument;
-@@ -19,17 +20,20 @@ import net.minecraft.commands.arguments.coordinates.Vec3Argument;
+@@ -20,17 +21,20 @@ import net.minecraft.commands.arguments.coordinates.Vec3Argument;
  import net.minecraft.core.BlockPos;
  import net.minecraft.network.chat.Component;
  import net.minecraft.server.level.ServerLevel;
@@ -197,7 +194,7 @@ index 97acb0c6ff95a04405eeebc9835ddb84f818128d..5530c1df469a081789faa058c4e64c8f
      private static final SimpleCommandExceptionType INVALID_POSITION = new SimpleCommandExceptionType(
          Component.translatable("commands.teleport.invalidPosition")
      );
-@@ -162,21 +166,25 @@ public class TeleportCommand {
+@@ -163,21 +167,25 @@ public class TeleportCommand {
  
      private static int teleportToEntity(final CommandSourceStack source, final Collection<? extends Entity> entities, final Entity destination) throws CommandSyntaxException {
          CommandResponseTracker<Entity> tracker = CommandResponseTracker.create();
@@ -234,7 +231,7 @@ index 97acb0c6ff95a04405eeebc9835ddb84f818128d..5530c1df469a081789faa058c4e64c8f
          }
  
          return tracker.sendFeedback(source, true, RESPONSE_TELEPORT_TO_ENTITY, destination);
-@@ -193,16 +201,19 @@ public class TeleportCommand {
+@@ -194,16 +202,19 @@ public class TeleportCommand {
          CommandResponseTracker<Entity> tracker = CommandResponseTracker.create();
          Vec3 pos = destination.getPosition(source);
          Vec2 rot = rotation == null ? null : rotation.getRotation(source);
@@ -261,7 +258,7 @@ index 97acb0c6ff95a04405eeebc9835ddb84f818128d..5530c1df469a081789faa058c4e64c8f
          }
  
          return tracker.sendFeedback(source, true, RESPONSE_TELEPORT_TO_POS, pos);
-@@ -219,7 +230,89 @@ public class TeleportCommand {
+@@ -220,7 +231,89 @@ public class TeleportCommand {
          return String.format(Locale.ROOT, "%f", value);
      }
  
@@ -352,7 +349,7 @@ index 97acb0c6ff95a04405eeebc9835ddb84f818128d..5530c1df469a081789faa058c4e64c8f
          final CommandSourceStack source,
          final Entity victim,
          final ServerLevel level,
-@@ -230,12 +323,7 @@ public class TeleportCommand {
+@@ -231,12 +324,7 @@ public class TeleportCommand {
          final float yRot,
          final float xRot,
          final @Nullable LookAt lookAt
@@ -366,7 +363,7 @@ index 97acb0c6ff95a04405eeebc9835ddb84f818128d..5530c1df469a081789faa058c4e64c8f
          double relativeOrAbsoluteX = relatives.contains(Relative.X) ? x - victim.getX() : x;
          double relativeOrAbsoluteY = relatives.contains(Relative.Y) ? y - victim.getY() : y;
          double relativeOrAbsoluteZ = relatives.contains(Relative.Z) ? z - victim.getZ() : z;
-@@ -243,19 +331,22 @@ public class TeleportCommand {
+@@ -244,19 +332,22 @@ public class TeleportCommand {
          float relativeOrAbsoluteXRot = relatives.contains(Relative.X_ROT) ? xRot - victim.getXRot() : xRot;
          float newYRot = Mth.wrapDegrees(relativeOrAbsoluteYRot);
          float newXRot = Mth.wrapDegrees(relativeOrAbsoluteXRot);
@@ -401,18 +398,9 @@ index 97acb0c6ff95a04405eeebc9835ddb84f818128d..5530c1df469a081789faa058c4e64c8f
      }
  }
 diff --git a/net/minecraft/server/commands/TimeCommand.java b/net/minecraft/server/commands/TimeCommand.java
-index 74f108f18bc98ae579cbcc1eb879e2f2f3a4c16e..6d07e954de331eec888fcc26701dc60f4c249be3 100644
+index b54ddcac748b03a548f14b61dfb00b7402920759..8545a8ce497b2e11426163b128ced8dd275c01b9 100644
 --- a/net/minecraft/server/commands/TimeCommand.java
 +++ b/net/minecraft/server/commands/TimeCommand.java
-@@ -135,7 +135,7 @@ public class TimeCommand {
-         final CommandSourceStack source, final SuggestionsBuilder builder, final Holder<WorldClock> clock
-     ) {
-         return SharedSuggestionProvider.suggestResource(
--            source.getLevel().clockManager().commandTimeMarkersForClock(clock).map(ResourceKey::identifier), builder // Paper - per-world time
-+            source.getServer().clockManager().commandTimeMarkersForClock(clock).map(ResourceKey::identifier), builder
-         );
-     }
- 
 @@ -168,7 +168,7 @@ public class TimeCommand {
              throw ERROR_WRONG_TIMELINE_FOR_CLOCK.create(clock.getRegisteredName(), timeline.getRegisteredName());
          }
@@ -439,8 +427,8 @@ index 74f108f18bc98ae579cbcc1eb879e2f2f3a4c16e..6d07e954de331eec888fcc26701dc60f
          ServerClockManager clockManager = source.getLevel().clockManager();
          long currentTotalTicks = clockManager.getInstance(clock).totalTicks();
 @@ -195,7 +196,7 @@ public class TimeCommand {
-             newTotalTicks = currentTotalTicks + event.getSkipAmount();
-             clockManager.setTotalTicks(clock, newTotalTicks);
+         if (!cancelled) {
+             newTotalTicks = Math.max(currentTotalTicks + event.getSkipAmount(), 0L);
          } else {
 -            newTotalTicks = totalTicks; // just pass it through
 +            newTotalTicks = totalTicks;
@@ -454,7 +442,7 @@ index 74f108f18bc98ae579cbcc1eb879e2f2f3a4c16e..6d07e954de331eec888fcc26701dc60f
 +        ensureSynchronousContext(source, "time command add");
          // Paper start - per-world time
          ServerClockManager clockManager = source.getLevel().clockManager();
-         org.bukkit.event.world.ClockTimeSkipEvent event = org.bukkit.craftbukkit.event.CraftEventFactory.createTimeSkipEvent(source, time);
+         org.bukkit.event.world.ClockTimeSkipEvent event = org.bukkit.craftbukkit.event.CraftEventFactory.createTimeSkipEvent(source, clock, time);
 @@ -221,6 +223,7 @@ public class TimeCommand {
      }
  
@@ -531,7 +519,7 @@ index 28d8984b040a877e04247199c3b29fc71aeb64e5..e6c9b1b5aea1e6cdfe7bf2ea402e45ed
      }
  
 diff --git a/net/minecraft/world/level/BaseCommandBlock.java b/net/minecraft/world/level/BaseCommandBlock.java
-index fbe1cf1f02a27cbe0666fb83eb74c82df92785c9..3d5e1e7913f43551b5653c4424a6185a0496560f 100644
+index d80d63f0283f2da468a6d328755e9b2064713bb7..f9e02d5e74ee6da63e202208446963505f2539ef 100644
 --- a/net/minecraft/world/level/BaseCommandBlock.java
 +++ b/net/minecraft/world/level/BaseCommandBlock.java
 @@ -208,7 +208,7 @@ public abstract class BaseCommandBlock {
@@ -540,7 +528,7 @@ index fbe1cf1f02a27cbe0666fb83eb74c82df92785c9..3d5e1e7913f43551b5653c4424a6185a
              if (this.trackOutput && !this.closed) { // Paper - add back source when output disabled
 -                org.spigotmc.AsyncCatcher.catchOp("sendSystemMessage to a command block"); // Paper - Don't broadcast messages to command blocks
 +                org.spigotmc.AsyncCatcher.catchOp("sendSystemMessage to a command block", this.level); // Paper - Don't broadcast messages to command blocks
-                 BaseCommandBlock.this.lastOutput = Component.literal("[" + TIME_FORMAT.format(ZonedDateTime.now()) + "] ").append(message);
+                 BaseCommandBlock.this.lastOutput = Component.literal("[" + this.level.paperConfig().commandBlocks.timeFormatPattern.or(TIME_FORMAT).format(ZonedDateTime.now()) + "] ").append(message); // Paper - per-world configurable time format
                  BaseCommandBlock.this.onUpdated(this.level);
              }
 diff --git a/net/minecraft/world/level/block/CommandBlock.java b/net/minecraft/world/level/block/CommandBlock.java

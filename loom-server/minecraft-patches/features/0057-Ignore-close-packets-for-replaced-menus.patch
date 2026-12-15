@@ -5,10 +5,10 @@ Subject: [PATCH] Ignore close packets for replaced menus
 
 
 diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-index 86cc8a9249b5b9f1df8237e31169765a7b701b57..6af717544c04982d1befe28caed7bd51d91e7a5e 100644
+index fee9b09e7cd63a8216f747debaaab07ff95c1d2e..71a16e878d7b4a3d1cb33d1c62eaa19d15032275 100644
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-@@ -3235,6 +3235,8 @@ public class ServerGamePacketListenerImpl
+@@ -3247,6 +3247,8 @@ public class ServerGamePacketListenerImpl
          PacketUtils.ensureRunningOnSameThread(packet, this, this.player.level());
  
          if (this.player.isImmobile()) return; // CraftBukkit

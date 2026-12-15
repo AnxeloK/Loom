@@ -5,15 +5,15 @@ Subject: [PATCH] Route player save APIs through ordered checkpoint completion
 
 
 diff --git a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
-index f343b3b97dd21aa78120b74a8bcbd93a21aaab2a..73c953bde323bb18726d6ed00bcdb7bc621a7294 100644
+index 3a05c3b7fcbd2eb98cc0d56096c53d28f5636397..6aa7621aa913db9fe7fad5d7243fe44e1d715c70 100644
 --- a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
 +++ b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
-@@ -1351,7 +1351,18 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -1355,7 +1355,18 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
  
      @Override
      public void saveData() {
 -        this.server.getHandle().playerIo.save(this.getHandle());
-+        if (org.spigotmc.SpigotConfig.disablePlayerDataSaving) return;
++        if (io.papermc.paper.configuration.GlobalConfiguration.get().players.disableSaving) return;
 +        net.minecraft.server.threading.runtime.OwnerDomainExecutor.awaitCooperatively(
 +            this.server.getHandle().savePlayerDataAsync(this.getHandle(), false).exceptionally(failure -> {
 +                this.server.getLogger().log(java.util.logging.Level.WARNING, "Could not save player data for " + this.getName(), failure);
@@ -30,7 +30,7 @@ index f343b3b97dd21aa78120b74a8bcbd93a21aaab2a..73c953bde323bb18726d6ed00bcdb7bc
      @Deprecated
 diff --git a/src/test/java/net/minecraft/server/players/ExplicitPlayerSaveTest.java b/src/test/java/net/minecraft/server/players/ExplicitPlayerSaveTest.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..97127edddd129c0e1030032a0538e0cc35543b6f
+index 0000000000000000000000000000000000000000..594954134c115d306da3b322302fd57ecd7c547f
 --- /dev/null
 +++ b/src/test/java/net/minecraft/server/players/ExplicitPlayerSaveTest.java
 @@ -0,0 +1,128 @@
@@ -105,12 +105,12 @@ index 0000000000000000000000000000000000000000..97127edddd129c0e1030032a0538e0cc
 +        }
 +    }
 +    @Test void disabledSavingCannotAcknowledgeAnInventoryCheckpoint() throws Exception {
-+        boolean original = org.spigotmc.SpigotConfig.disablePlayerDataSaving;
++        boolean original = io.papermc.paper.configuration.GlobalConfiguration.get().players.disableSaving;
 +        try (Fixture f = new Fixture()) {
-+            org.spigotmc.SpigotConfig.disablePlayerDataSaving = true;
++            io.papermc.paper.configuration.GlobalConfiguration.get().players.disableSaving = true;
 +            assertInstanceOf(IllegalStateException.class, assertThrows(CompletionException.class, () -> f.save().join()).getCause());
 +            verify(f.storage, never()).captureSave(any()); assertTrue(f.jobs.isEmpty());
-+        } finally { org.spigotmc.SpigotConfig.disablePlayerDataSaving = original; }
++        } finally { io.papermc.paper.configuration.GlobalConfiguration.get().players.disableSaving = original; }
 +    }
 +    @Test void publicCheckpointsAreBoundedAndFinishingOneReleasesCapacity() throws Exception {
 +        try (Fixture f = new Fixture()) {
@@ -257,7 +257,7 @@ index 0000000000000000000000000000000000000000..8063f6208b63fdf3cfd6c9c0a77c3b76
 +}
 diff --git a/src/test/java/org/bukkit/craftbukkit/entity/CraftPlayerSaveTest.java b/src/test/java/org/bukkit/craftbukkit/entity/CraftPlayerSaveTest.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..4197905f84d7c2cfe11d7ee22dfa3a11c8f0cc23
+index 0000000000000000000000000000000000000000..f6c062d1037bb3b756593470df6f8c060b756dd6
 --- /dev/null
 +++ b/src/test/java/org/bukkit/craftbukkit/entity/CraftPlayerSaveTest.java
 @@ -0,0 +1,52 @@
@@ -305,11 +305,11 @@ index 0000000000000000000000000000000000000000..4197905f84d7c2cfe11d7ee22dfa3a11
 +        return new CraftPlayer(server, player);
 +    }
 +    @Test void legacySaveKeepsTheDisabledSavingNoOp() {
-+        boolean original = org.spigotmc.SpigotConfig.disablePlayerDataSaving;
++        boolean original = io.papermc.paper.configuration.GlobalConfiguration.get().players.disableSaving;
 +        try {
-+            org.spigotmc.SpigotConfig.disablePlayerDataSaving = true;
++            io.papermc.paper.configuration.GlobalConfiguration.get().players.disableSaving = true;
 +            CraftPlayer craft = mock(CraftPlayer.class); doCallRealMethod().when(craft).saveData();
 +            assertDoesNotThrow(craft::saveData); verify(craft, never()).getServer();
-+        } finally { org.spigotmc.SpigotConfig.disablePlayerDataSaving = original; }
++        } finally { io.papermc.paper.configuration.GlobalConfiguration.get().players.disableSaving = original; }
 +    }
 +}

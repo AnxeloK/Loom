@@ -5,15 +5,15 @@ Subject: [PATCH] Drain ordered movement through joined world owners
 
 
 diff --git a/net/minecraft/network/PacketProcessor.java b/net/minecraft/network/PacketProcessor.java
-index 64871cd87c5b385aa1809fb8c245274315c22198..fdf0a9b700b14e4a5ab2c575a8bc629dfd5fd631 100644
+index 7a7da8c83b5cc43cd1627048f6b9456cb011ea00..3caca9577c4e6870db2f00f473d10c827ca83d9d 100644
 --- a/net/minecraft/network/PacketProcessor.java
 +++ b/net/minecraft/network/PacketProcessor.java
 @@ -1,8 +1,12 @@
  package net.minecraft.network;
  
--import com.google.common.collect.Queues;
  import com.mojang.logging.LogUtils;
 -import java.util.Queue;
+-import java.util.concurrent.ConcurrentLinkedQueue;
 +import java.util.ArrayList;
 +import java.util.Deque;
 +import java.util.IdentityHashMap;
@@ -27,7 +27,7 @@ index 64871cd87c5b385aa1809fb8c245274315c22198..fdf0a9b700b14e4a5ab2c575a8bc629d
  
  public class PacketProcessor implements AutoCloseable {
      private static final Logger LOGGER = LogUtils.getLogger();
--    private final Queue<PacketProcessor.ListenerAndPacket<?>> packetsToBeHandled = Queues.newConcurrentLinkedQueue();
+-    private final Queue<PacketProcessor.ListenerAndPacket<?>> packetsToBeHandled = new ConcurrentLinkedQueue<>();
 +    private final Deque<PacketProcessor.ListenerAndPacket<?>> packetsToBeHandled = new java.util.concurrent.ConcurrentLinkedDeque<>();
      private final Thread runningThread;
 -    private boolean closed;
@@ -200,10 +200,10 @@ index 64871cd87c5b385aa1809fb8c245274315c22198..fdf0a9b700b14e4a5ab2c575a8bc629d
              while (!this.packetsToBeHandled.isEmpty()) {
                  this.packetsToBeHandled.poll().handle();
              }
-@@ -265,6 +390,12 @@ public class PacketProcessor implements AutoCloseable {
+@@ -269,6 +394,12 @@ public class PacketProcessor implements AutoCloseable {
      }
  
-     private record ListenerAndPacket<T extends PacketListener>(T listener, Packet<T> packet) {
+     private record ListenerAndPacket<T extends PacketListener & PacketProcessor.Handler>(T listener, Packet<? super T> packet) {
 +        private boolean isWorldMovementPacket() {
 +            return this.packet instanceof net.minecraft.network.protocol.game.ServerboundMovePlayerPacket
 +                || this.packet instanceof net.minecraft.network.protocol.game.ServerboundPlayerInputPacket
@@ -214,10 +214,10 @@ index 64871cd87c5b385aa1809fb8c245274315c22198..fdf0a9b700b14e4a5ab2c575a8bc629d
              return this.packet instanceof net.minecraft.network.protocol.common.ServerboundKeepAlivePacket
                  || this.packet instanceof net.minecraft.network.protocol.common.ServerboundPongPacket
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index cde940ed872cda0e3350d11c879d821a3fbd6d58..31f2bfe2a2ffa9a15bfbd9c9489115d88bed55f1 100644
+index 904817e0d0d8c00276d06afb159b912878d443aa..c1d4f7074724e35827d05d8c5633332fe6e6a53f 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -1396,20 +1396,25 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1404,20 +1404,25 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
      private boolean executeTickStartPacket(final TickStartPacketDrain drain, final PacketProcessor.@Nullable PacketBatch batch) {
          final boolean urgent = this.packetProcessor.hasUrgentPacketAtHead();
          final long start = Util.getNanos();
@@ -251,7 +251,7 @@ index cde940ed872cda0e3350d11c879d821a3fbd6d58..31f2bfe2a2ffa9a15bfbd9c9489115d8
              return true;
          }
          if (drain.packets >= LOOM_PACKET_TICK_START_MAX_PACKETS) {
-@@ -1428,9 +1433,17 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1436,9 +1441,17 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
      }
  
      private static final class TickStartPacketDrain {
@@ -269,7 +269,7 @@ index cde940ed872cda0e3350d11c879d821a3fbd6d58..31f2bfe2a2ffa9a15bfbd9c9489115d8
      }
  
      private long loomLastTickStartDrainDiagnosticNanos;
-@@ -1522,7 +1535,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1530,7 +1543,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
  
      private void runAllTasksAtTickStart() {
          this.startMeasuringTaskExecutionTime();

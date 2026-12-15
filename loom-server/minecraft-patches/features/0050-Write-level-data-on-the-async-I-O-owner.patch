@@ -5,10 +5,10 @@ Subject: [PATCH] Write level data on the async-I/O owner
 
 
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index 8ea1faa8de822994975f042ba01e583e22c4d67d..4935e96a99caf7f9b9aaaa8ce7b4b7685e2782c3 100644
+index a83e463e68530a00807fb3cc49b32b9f07ab6786..428efd88ab2a4fe473f227ab2fb93958a6d8ded4 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -1028,8 +1028,27 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1035,9 +1035,28 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          this.scoreboard.storeToSaveDataIfDirty(this.getDataStorage().computeIfAbsent(ScoreboardSaveData.TYPE));
          // Paper end - split out global level data
          GameProfile singleplayerProfile = this.getSingleplayerProfile();
@@ -22,6 +22,7 @@ index 8ea1faa8de822994975f042ba01e583e22c4d67d..4935e96a99caf7f9b9aaaa8ce7b4b768
 +        );
 +        final java.util.concurrent.CompletableFuture<Void> levelDataWrite =
 +            this.storageSource.saveLevelDataAsync(levelDataTag);
+         this.mapDataCache.unloadUnused(); // Paper - Unload unused map data
          if (flush) {
 +            // Prefer the cooperative wait so work routed back to this owner cannot deadlock the save.
 +            // Outside an owner domain (startup, shutdown teardown) there is nothing to service, and a
@@ -37,7 +38,7 @@ index 8ea1faa8de822994975f042ba01e583e22c4d67d..4935e96a99caf7f9b9aaaa8ce7b4b768
              this.savedDataStorage.saveAndJoin();
          } else {
              this.savedDataStorage.scheduleSave();
-@@ -1096,6 +1115,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1104,6 +1123,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
              // removes the subsequent durability wait; every vanilla save is still scheduled.
              savedAny = this.saveAllChunks(silent, false, force);
              if (flush) {
@@ -46,7 +47,7 @@ index 8ea1faa8de822994975f042ba01e583e22c4d67d..4935e96a99caf7f9b9aaaa8ce7b4b768
                  for (final ServerLevel level : levels) {
                      barriers.add(level.getDataStorage().scheduleSave());
 diff --git a/net/minecraft/server/threading/runtime/ThreadedRegionsBlockingBarrier.java b/net/minecraft/server/threading/runtime/ThreadedRegionsBlockingBarrier.java
-index 49a89fad126f8a93c29f842c2db0ac76c18dc183..7a0b5dc6b76d722dcaa5e54e943a1b5c507a154f 100644
+index 25440774d85f6f5dd93eefb1f747124fa6b51ee3..85d9e0dddd5768d16a40be3d47a3a0efe6d0d426 100644
 --- a/net/minecraft/server/threading/runtime/ThreadedRegionsBlockingBarrier.java
 +++ b/net/minecraft/server/threading/runtime/ThreadedRegionsBlockingBarrier.java
 @@ -6,7 +6,9 @@ import io.papermc.paper.plugin.manager.compat.CompatibilitySyncBridge;
@@ -59,7 +60,7 @@ index 49a89fad126f8a93c29f842c2db0ac76c18dc183..7a0b5dc6b76d722dcaa5e54e943a1b5c
  import java.util.concurrent.locks.Condition;
  import net.minecraft.server.MinecraftServer;
  import net.minecraft.server.level.ServerLevel;
-@@ -131,6 +133,21 @@ public final class ThreadedRegionsBlockingBarrier {
+@@ -136,6 +138,21 @@ public final class ThreadedRegionsBlockingBarrier {
          }
      }
  
@@ -82,7 +83,7 @@ index 49a89fad126f8a93c29f842c2db0ac76c18dc183..7a0b5dc6b76d722dcaa5e54e943a1b5c
          if (OwnerDomainExecutor.canRunSynchronousCallbacks()) {
              final org.bukkit.plugin.Plugin plugin = CompatibilityRuntimeContext.currentPlugin();
 diff --git a/net/minecraft/world/level/storage/LevelStorageSource.java b/net/minecraft/world/level/storage/LevelStorageSource.java
-index 01b4ea4159d1885c4f409cca85297342bf485d56..6bd9ed4c55e18084a1a1222c13b213034eae3e65 100644
+index 1984f4ebdbb418f6eaff6989d4d32adffde9aa22..8fc6b8131a0207a87a28b48fee21f4bf5a70c70f 100644
 --- a/net/minecraft/world/level/storage/LevelStorageSource.java
 +++ b/net/minecraft/world/level/storage/LevelStorageSource.java
 @@ -63,6 +63,7 @@ import net.minecraft.server.packs.repository.PackRepository;
@@ -93,7 +94,7 @@ index 01b4ea4159d1885c4f409cca85297342bf485d56..6bd9ed4c55e18084a1a1222c13b21303
  import net.minecraft.util.Util;
  import net.minecraft.util.datafix.DataFixTypes;
  import net.minecraft.util.datafix.DataFixers;
-@@ -470,6 +471,9 @@ public class LevelStorageSource {
+@@ -489,6 +490,9 @@ public class LevelStorageSource {
  
          private void createLock() throws IOException {
              this.lock = DirectoryLock.create(this.levelDirectory.path);
@@ -103,7 +104,7 @@ index 01b4ea4159d1885c4f409cca85297342bf485d56..6bd9ed4c55e18084a1a1222c13b21303
          }
  
          public void releaseTemporarilyAndRun(final IORunnable runnable) throws IOException {
-@@ -583,10 +587,72 @@ public class LevelStorageSource {
+@@ -602,10 +606,72 @@ public class LevelStorageSource {
          }
  
          public void saveDataTag(final WorldData levelData, final @Nullable UUID singleplayerUUID) {
@@ -177,7 +178,7 @@ index 01b4ea4159d1885c4f409cca85297342bf485d56..6bd9ed4c55e18084a1a1222c13b21303
          }
  
          public void saveLevelData(final Dynamic<?> tag) {
-@@ -600,16 +666,36 @@ public class LevelStorageSource {
+@@ -619,16 +685,36 @@ public class LevelStorageSource {
              Path worldDir = this.levelDirectory.path();
  
              try {
@@ -219,7 +220,7 @@ index 01b4ea4159d1885c4f409cca85297342bf485d56..6bd9ed4c55e18084a1a1222c13b21303
          public Optional<Path> getIconFile() {
              return !this.lock.isValid() ? Optional.empty() : Optional.of(this.levelDirectory.iconFile());
          }
-@@ -724,7 +810,66 @@ public class LevelStorageSource {
+@@ -743,7 +829,66 @@ public class LevelStorageSource {
  
          @Override
          public void close() throws IOException {

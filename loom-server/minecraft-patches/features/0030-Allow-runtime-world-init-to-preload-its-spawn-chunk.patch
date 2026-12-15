@@ -16,7 +16,7 @@ init call by a depth counter so no other runtime path gains a
 blocking chunk wait.
 
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index 049fec577b6632b06e19156f5d9a1a12aeab7364..4c02320eca4d17565b1fa33b07b18446c3075c1a 100644
+index cfbdc4b99f1ebdd73850ce5b9825ee84389f1eb0..6c499a149b83483356afdd6517c8f81cce87db6f 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
 @@ -792,6 +792,8 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
@@ -37,7 +37,7 @@ index 049fec577b6632b06e19156f5d9a1a12aeab7364..4c02320eca4d17565b1fa33b07b18446
 +          }
          }
  
-         GlobalPos focusPos = this.selectLevelLoadFocusPos();
+         if (isDebug) {
 diff --git a/net/minecraft/server/threading/runtime/ThreadedRegionsBlockingBarrier.java b/net/minecraft/server/threading/runtime/ThreadedRegionsBlockingBarrier.java
 index 1b39a05db2daed6a2267725f559b88e5c8b131a0..25440774d85f6f5dd93eefb1f747124fa6b51ee3 100644
 --- a/net/minecraft/server/threading/runtime/ThreadedRegionsBlockingBarrier.java

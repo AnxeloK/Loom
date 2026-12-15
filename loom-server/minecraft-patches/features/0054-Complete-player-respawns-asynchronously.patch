@@ -5,10 +5,10 @@ Subject: [PATCH] Complete player respawns asynchronously
 
 
 diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-index a936c7b0fd4a4743a1a710670a5b7d1cdca5c1e8..86cc8a9249b5b9f1df8237e31169765a7b701b57 100644
+index 00fe29db02678a3aabd766ee394be9ebddd49a67..fee9b09e7cd63a8216f747debaaab07ff95c1d2e 100644
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-@@ -329,7 +329,7 @@ public class ServerGamePacketListenerImpl
+@@ -331,7 +331,7 @@ public class ServerGamePacketListenerImpl
      private final FutureChain chatMessageChain;
      private boolean waitingForSwitchToConfig;
      private boolean waitingForRespawn;
@@ -17,7 +17,7 @@ index a936c7b0fd4a4743a1a710670a5b7d1cdca5c1e8..86cc8a9249b5b9f1df8237e31169765a
      private int clientLoadedTimeoutTimer;
      private int lastSupportedBlocksSend;
      private final ServerCommandSuggestionsProvider commandSuggestionsProvider;
-@@ -3148,44 +3148,12 @@ public class ServerGamePacketListenerImpl
+@@ -3160,44 +3160,12 @@ public class ServerGamePacketListenerImpl
          ServerboundClientCommandPacket.Action action = packet.getAction();
          switch (action) {
              case PERFORM_RESPAWN:
@@ -66,7 +66,7 @@ index a936c7b0fd4a4743a1a710670a5b7d1cdca5c1e8..86cc8a9249b5b9f1df8237e31169765a
                  break;
              case REQUEST_STATS:
                  this.player.getStats().sendStats(this.player);
-@@ -3195,6 +3163,52 @@ public class ServerGamePacketListenerImpl
+@@ -3207,6 +3175,52 @@ public class ServerGamePacketListenerImpl
          }
      }
  

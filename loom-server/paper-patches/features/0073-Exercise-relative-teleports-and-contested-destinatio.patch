@@ -1,0 +1,193 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 23:47:21 +0200
+Subject: [PATCH] Exercise relative teleports and contested destination leases
+
+
+diff --git a/src/test/java/net/minecraft/server/level/ServerPlayerTeleportOwnerTest.java b/src/test/java/net/minecraft/server/level/ServerPlayerTeleportOwnerTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..c98767f502476b8f38df3569cf413d071d1e09fb
+--- /dev/null
++++ b/src/test/java/net/minecraft/server/level/ServerPlayerTeleportOwnerTest.java
+@@ -0,0 +1,181 @@
++package net.minecraft.server.level;
++
++import static org.junit.jupiter.api.Assertions.*;
++import static org.mockito.Mockito.*;
++
++import ca.spottedleaf.moonrise.patches.chunk_tick_iteration.ChunkTickConstants;
++import java.lang.reflect.Field;
++import java.util.Set;
++import java.util.concurrent.CompletableFuture;
++import java.util.concurrent.TimeUnit;
++import net.minecraft.core.PositionAndRotation;
++import net.minecraft.server.MinecraftServer;
++import net.minecraft.server.network.ServerGamePacketListenerImpl;
++import net.minecraft.server.threading.TickRegions;
++import net.minecraft.server.threading.runtime.OwnerDomainExecutor;
++import net.minecraft.world.entity.PositionMoveRotation;
++import net.minecraft.world.entity.Relative;
++import net.minecraft.world.level.ChunkPos;
++import net.minecraft.world.level.Level;
++import net.minecraft.world.level.portal.TeleportTransition;
++import net.minecraft.world.phys.Vec3;
++import org.bukkit.Bukkit;
++import org.bukkit.Location;
++import org.bukkit.craftbukkit.CraftServer;
++import org.bukkit.craftbukkit.CraftWorld;
++import org.bukkit.craftbukkit.entity.CraftPlayer;
++import org.bukkit.event.player.PlayerTeleportEvent;
++import org.bukkit.plugin.PluginManager;
++import org.bukkit.support.environment.Normal;
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.ValueSource;
++import org.mockito.MockedStatic;
++
++@Normal
++class ServerPlayerTeleportOwnerTest {
++    @Test
++    void relativeFlagsKeepThePacketRelativeAndOwnTheAbsoluteDestination() throws Exception {
++        try (Fixture f = new Fixture()) {
++            final TeleportTransition move = f.transition(new Vec3(1600, 70, -1600), Set.of(Relative.X, Relative.Z));
++            doAnswer(call -> {
++                f.assertOwned(100, -100);
++                f.assertOwned(200, -200);
++                return null;
++            }).when(f.connection).internalTeleport(any(PositionMoveRotation.class), anySet());
++
++            assertSame(f.player, f.player.teleport(move));
++            verify(f.connection).internalTeleport(PositionMoveRotation.of(move), move.relatives());
++            f.assertReleased();
++        }
++    }
++
++    @Test
++    void aPluginRedirectUsesItsNewAbsoluteOwnerAndDropsPositionFlags() throws Exception {
++        try (Fixture f = new Fixture()) {
++            final Location redirect = new Location(f.world, -4800, 80, 4800);
++            doAnswer(call -> {
++                final PlayerTeleportEvent event = call.getArgument(0);
++                assertEquals(3200.5, event.getTo().getX());
++                event.setTo(redirect);
++                return null;
++            }).when(f.plugins).callEvent(any(PlayerTeleportEvent.class));
++            doAnswer(call -> {
++                f.assertOwned(-300, 300);
++                assertFalse(TickRegions.isCurrentThreadOwnerQuiet(f.level, 200, -200));
++                return null;
++            }).when(f.connection).internalTeleport(any(PositionMoveRotation.class), anySet());
++
++            assertSame(f.player, f.player.teleport(f.transition(new Vec3(1600, 70, -1600), Set.of(Relative.X, Relative.Z))));
++            verify(f.connection).internalTeleport(any(PositionMoveRotation.class), eq(Set.<Relative>of()));
++            f.assertReleased();
++        }
++    }
++
++    @ParameterizedTest
++    @ValueSource(booleans = {false, true})
++    void aContendedDestinationLeavesThePlayerInPlaceAndReleasesClaims(final boolean changeWorld) throws Exception {
++        try (Fixture f = new Fixture()) {
++            final ServerLevel destination;
++            if (changeWorld) {
++                destination = mock(ServerLevel.class);
++                final CraftWorld otherWorld = mock(CraftWorld.class);
++                Fixture.initLifecycle(destination);
++                doReturn(f.level.getServer()).when(destination).getServer();
++                when(destination.getWorld()).thenReturn(otherWorld);
++                when(otherWorld.getHandle()).thenReturn(destination);
++                when(destination.dimension()).thenReturn(Level.NETHER);
++            } else {
++                destination = f.level;
++            }
++            final CompletableFuture<Void> held = new CompletableFuture<>();
++            final CompletableFuture<Void> release = new CompletableFuture<>();
++            final CompletableFuture<Void> worker = CompletableFuture.runAsync(() -> {
++                final var context = TickRegions.pushRegionContext(destination, 200, -200, 200, -200);
++                try {
++                    held.complete(null);
++                    release.orTimeout(10, TimeUnit.SECONDS).join();
++                } finally {
++                    TickRegions.popContext(context);
++                }
++            });
++            try {
++                held.get(5, TimeUnit.SECONDS);
++                final TeleportTransition move = new TeleportTransition(
++                    destination, new Vec3(3200, 70, -3200), Vec3.ZERO, 0, 0, false, false, Set.of(), TeleportTransition.DO_NOTHING
++                );
++                final IllegalStateException failure = assertThrows(IllegalStateException.class, () -> f.player.teleport(move));
++                assertTrue(failure.getMessage().contains("Failed to claim region lease"));
++                verify(f.connection, never()).restartClientLoadTimerAfterRespawn();
++                verify(f.level, never()).removePlayerImmediately(eq(f.player), any());
++                verify(f.player, never()).setServerLevel(any());
++                assertFalse(destination.lifecycle.hasActiveWork());
++                verify(f.connection, never()).internalTeleport(any(PositionMoveRotation.class), anySet());
++                f.assertReleased();
++            } finally {
++                release.complete(null);
++                worker.get(5, TimeUnit.SECONDS);
++            }
++        }
++    }
++
++    private static final class Fixture implements AutoCloseable {
++        final ServerLevel level = mock(ServerLevel.class);
++        final ServerPlayer player = mock(ServerPlayer.class);
++        final ServerGamePacketListenerImpl connection = mock(ServerGamePacketListenerImpl.class);
++        final CraftWorld world = mock(CraftWorld.class);
++        final PluginManager plugins = mock(PluginManager.class);
++        final MockedStatic<Bukkit> bukkit;
++
++        static void initLifecycle(final ServerLevel level) throws Exception {
++            final Field lifecycle = ServerLevel.class.getField("lifecycle");
++            lifecycle.setAccessible(true);
++            lifecycle.set(level, new WorldLifecycle());
++        }
++
++        Fixture() throws Exception {
++            initLifecycle(level);
++            final MinecraftServer server = mock(MinecraftServer.class);
++            final CraftPlayer craft = mock(CraftPlayer.class);
++            final CraftServer craftServer = mock(CraftServer.class);
++            when(craftServer.getPluginManager()).thenReturn(plugins);
++            when(level.getServer()).thenReturn(server);
++            when(level.dimension()).thenReturn(Level.OVERWORLD);
++            when(level.getWorld()).thenReturn(world);
++            when(world.getHandle()).thenReturn(level);
++            when(player.level()).thenReturn(level);
++            when(player.getBukkitEntity()).thenReturn(craft);
++            when(craft.getLocation()).thenReturn(new Location(world, 1600.5, 65, -1599.5));
++            when(player.chunkPosition()).thenReturn(new ChunkPos(100, -100));
++            when(player.getClientPositionAndRotation()).thenReturn(PositionAndRotation.of(new Vec3(1600.5, 65, -1599.5), 0, 0));
++            when(player.getKnownMovement()).thenReturn(Vec3.ZERO);
++            player.connection = connection;
++            connection.player = player;
++            doCallRealMethod().when(player).teleport(any(TeleportTransition.class));
++            this.bukkit = mockStatic(Bukkit.class);
++            this.bukkit.when(Bukkit::getServer).thenReturn(craftServer);
++        }
++
++        TeleportTransition transition(final Vec3 target, final Set<Relative> flags) {
++            return new TeleportTransition(level, target, Vec3.ZERO, 0, 0, false, false, flags, TeleportTransition.DO_NOTHING);
++        }
++
++        void assertOwned(final int x, final int z) {
++            final int r = ChunkTickConstants.PLAYER_SPAWN_TRACK_RANGE;
++            assertTrue(TickRegions.isCurrentThreadOwnerQuiet(level, x - r, z - r, x + r, z + r));
++            assertTrue(OwnerDomainExecutor.isRegionOwner(level, x - r, z - r, x + r, z + r));
++        }
++
++        void assertReleased() {
++            assertFalse(level.lifecycle.hasActiveWork());
++            assertNull(TickRegions.currentContext());
++            assertNull(OwnerDomainExecutor.currentOwner());
++            assertFalse(TickRegions.isCurrentThreadOwnerQuiet(level, 100, -100));
++        }
++
++        @Override
++        public void close() {
++            bukkit.close();
++        }
++    }
++}

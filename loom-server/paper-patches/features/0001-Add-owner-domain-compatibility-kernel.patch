@@ -3140,10 +3140,10 @@ index 94056d61a304ee012ae1828a33412516095f996f..ffb35ebff2ee1698be04b33807601b71
      }
  }
 diff --git a/src/main/java/org/bukkit/craftbukkit/CraftServer.java b/src/main/java/org/bukkit/craftbukkit/CraftServer.java
-index 4a15bca4a3a61ff1bc445761e7edc21496284241..9ea2019ed25706a0f6869af6589a1345443fc25b 100644
+index 7331e05d7f5cb5f417a8c53fdeae1179d655ce28..bf85a4141eb6121cd7fe72693d9d8ea72759f14e 100644
 --- a/src/main/java/org/bukkit/craftbukkit/CraftServer.java
 +++ b/src/main/java/org/bukkit/craftbukkit/CraftServer.java
-@@ -248,7 +248,6 @@ import org.bukkit.plugin.PluginLoadOrder;
+@@ -233,7 +233,6 @@ import org.bukkit.plugin.PluginLoadOrder;
  import org.bukkit.plugin.PluginManager;
  import org.bukkit.plugin.ServicesManager;
  import org.bukkit.plugin.SimplePluginManager;
@@ -3151,7 +3151,7 @@ index 4a15bca4a3a61ff1bc445761e7edc21496284241..9ea2019ed25706a0f6869af6589a1345
  import org.bukkit.plugin.messaging.Messenger;
  import org.bukkit.plugin.messaging.StandardMessenger;
  import org.bukkit.profile.PlayerProfile;
-@@ -269,7 +268,7 @@ public final class CraftServer implements Server {
+@@ -255,7 +254,7 @@ public final class CraftServer implements Server {
      private final String serverVersion;
      private final String bukkitVersion = Versioning.getBukkitVersion();
      private final Logger logger = Logger.getLogger("Minecraft");
@@ -3160,7 +3160,7 @@ index 4a15bca4a3a61ff1bc445761e7edc21496284241..9ea2019ed25706a0f6869af6589a1345
      private final CraftScheduler scheduler = new CraftScheduler();
      private final CraftCommandMap commandMap; // Paper - Move down
      private final SimpleHelpMap helpMap = new SimpleHelpMap(this);
-@@ -412,6 +411,7 @@ public final class CraftServer implements Server {
+@@ -396,6 +395,7 @@ public final class CraftServer implements Server {
          this.commandMap = new CraftCommandMap(this);
          this.pluginManager = new SimplePluginManager(this, commandMap);
          this.paperPluginManager = new io.papermc.paper.plugin.manager.PaperPluginManagerImpl(this, this.commandMap, pluginManager);
@@ -3619,21 +3619,6 @@ index 3e89574757a44e506c5ce8c856806768d87f527f..e51d177a4e5fcb14543c6e60fb5b80c3
 -}
 \ No newline at end of file
 +}
-diff --git a/src/main/java/org/spigotmc/SpigotConfig.java b/src/main/java/org/spigotmc/SpigotConfig.java
-index 025ec3f3e84a3367b4d709c8c3ecd98f6dfecab4..bcabc539a8742587e8ee43a15eb2c05c8a4f552f 100644
---- a/src/main/java/org/spigotmc/SpigotConfig.java
-+++ b/src/main/java/org/spigotmc/SpigotConfig.java
-@@ -232,6 +232,10 @@ public class SpigotConfig {
-         SpigotConfig.commands.put("tps", new TicksPerSecondCommand("tps"));
-     }
- 
-+    private static void loomCommand() {
-+        SpigotConfig.commands.put("loom", new LoomTicksPerSecondCommand("loom"));
-+    }
-+
-     public static int playerSample;
-     private static void playerSample() {
-         SpigotConfig.playerSample = Math.max(SpigotConfig.getInt("settings.sample-count", 12), 0); // Paper - Avoid negative counts
 diff --git a/src/test/java/ca/spottedleaf/moonrise/common/util/MoonriseCommonTest.java b/src/test/java/ca/spottedleaf/moonrise/common/util/MoonriseCommonTest.java
 new file mode 100644
 index 0000000000000000000000000000000000000000..b8658626b3a7a5e5fa1739dbd294e50e71b3a72d

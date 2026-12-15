@@ -18,22 +18,22 @@ index f75fa8ee15efa0ee6b99c56409d5cd2efd456cf7..172cad1a6ce596efd5e5b2d7dfd9c983
          final int minChunkX,
          final int minChunkZ,
 diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
-index 48f6772d5fb359cd29ad2331567fbeebb0f61832..18f4f56a5bc07333dfcd1fbcc17be1f9380264b1 100644
+index 37f561d4161455a2e688fb8abf7124869ec84e86..db60646ad1d35b617400c1966d653e989d2142e6 100644
 --- a/net/minecraft/world/level/Level.java
 +++ b/net/minecraft/world/level/Level.java
-@@ -119,6 +119,10 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -118,6 +118,10 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
          .build();
-     public final List<TickingBlockEntity> blockEntityTickers = Lists.newArrayList();
+     public final List<TickingBlockEntity> blockEntityTickers = new ArrayList<>();
      protected final CollectingNeighborUpdater neighborUpdater;
 +
 +    public java.util.concurrent.CompletableFuture<Void> captureNeighborUpdates(final Runnable action) {
 +        return this.neighborUpdater.captureUpdates(action);
 +    }
-     private final List<TickingBlockEntity> pendingBlockEntityTickers = Lists.newArrayList();
+     private final List<TickingBlockEntity> pendingBlockEntityTickers = new ArrayList<>();
      private boolean tickingBlockEntities;
      protected final Thread thread;
 diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/world/level/chunk/LevelChunk.java
-index 3177f6d9b81df2952092c09c1a5002d730d2f6f2..73a590bb8e4d0c7e04ec9764f59c56691ca1fe03 100644
+index c1ad9a38a474033e8b436f21b168e2e059524364..2f21c84a419bb1febc090e1c3506ad0eef67e4ec 100644
 --- a/net/minecraft/world/level/chunk/LevelChunk.java
 +++ b/net/minecraft/world/level/chunk/LevelChunk.java
 @@ -109,6 +109,7 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
@@ -99,7 +99,7 @@ index 3177f6d9b81df2952092c09c1a5002d730d2f6f2..73a590bb8e4d0c7e04ec9764f59c5669
          final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder holder = this.chunkAndHolder;
          if (holder != null) {
              holder.moonrise$requeueFullStatusChange();
-@@ -860,6 +881,11 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+@@ -851,6 +872,11 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
      }
  
      public void postProcessGeneration(final ServerLevel level) {
@@ -111,7 +111,7 @@ index 3177f6d9b81df2952092c09c1a5002d730d2f6f2..73a590bb8e4d0c7e04ec9764f59c5669
          ChunkPos chunkPos = this.getPos();
  
          for (int sectionIndex = 0; sectionIndex < this.postProcessing.length; sectionIndex++) {
-@@ -887,13 +913,28 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+@@ -878,13 +904,28 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
              }
          }
  

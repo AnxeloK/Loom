@@ -5,7 +5,7 @@ Subject: [PATCH] Filter dense spawning chunks through player neighborhoods
 
 
 diff --git a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
-index fff7a796a61542213bdaa417d44e25cd05f7e774..e61747c3d17fb422ea83479c3812a49c164a3807 100644
+index 68b8f9130c621ae1bd08e143c80d9122bf6967ad..71dfe934a6775b7482eca72c87cfce3311178e91 100644
 --- a/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
 +++ b/ca/spottedleaf/moonrise/common/misc/NearbyPlayers.java
 @@ -72,6 +72,11 @@ public final class NearbyPlayers {
@@ -21,10 +21,10 @@ index fff7a796a61542213bdaa417d44e25cd05f7e774..e61747c3d17fb422ea83479c3812a49c
          final TrackedPlayer[] newTrackers = new TrackedPlayer[TOTAL_MAP_TYPES];
          if (this.players.putIfAbsent(player, newTrackers) != null) {
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index 38c46eaed79def0e5287b4f4a13d29c244982a8d..b3d968097d7e2f552906d84051a81271f1772f10 100644
+index 0a770b9f22ae0f2890524b3b7505117a51ed5687..743cd4e04c1dbf68650c00e54279fef917310898 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
-@@ -11,6 +11,7 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+@@ -9,6 +9,7 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
  import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
  import it.unimi.dsi.fastutil.longs.Long2ByteMap;
  import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
@@ -32,7 +32,7 @@ index 38c46eaed79def0e5287b4f4a13d29c244982a8d..b3d968097d7e2f552906d84051a81271
  import it.unimi.dsi.fastutil.longs.Long2LongMap;
  import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
  import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
-@@ -764,6 +765,9 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -752,6 +753,9 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
              plan.collect(output);
              return;
          }
@@ -42,7 +42,7 @@ index 38c46eaed79def0e5287b4f4a13d29c244982a8d..b3d968097d7e2f552906d84051a81271
          // Loom end
          for (int i = 0; i < size; ++i) {
              final LevelChunk levelChunk = raw[i];
-@@ -787,6 +791,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -775,6 +779,7 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          private final LevelChunk[] sourceChunks;
          private final boolean[] included;
          private final List<net.minecraft.server.threading.TickRegions.RegionBoundTask> tasks;
@@ -50,7 +50,7 @@ index 38c46eaed79def0e5287b4f4a13d29c244982a8d..b3d968097d7e2f552906d84051a81271
  
          private SpawningChunkFilterPlan(final ChunkMap chunkMap, final LevelChunk[] chunks, final int size) {
              this.chunkMap = chunkMap;
-@@ -871,6 +876,99 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -859,6 +864,99 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
              return this.tasks.size() > 1;
          }
  

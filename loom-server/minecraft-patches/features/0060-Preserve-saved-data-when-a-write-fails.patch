@@ -5,10 +5,10 @@ Subject: [PATCH] Preserve saved data when a write fails
 
 
 diff --git a/net/minecraft/world/level/storage/SavedDataStorage.java b/net/minecraft/world/level/storage/SavedDataStorage.java
-index 69e2f50406b79071707b0615b17d646124629ec9..7f0b2d20fd8b0dfbed559ce235522528099bc9b2 100644
+index 487a7114dbda710b1d1e0914e41555faf1aba63f..b29c6afd99f29fe1e16b8b456c7264900c428347 100644
 --- a/net/minecraft/world/level/storage/SavedDataStorage.java
 +++ b/net/minecraft/world/level/storage/SavedDataStorage.java
-@@ -211,7 +211,21 @@ public class SavedDataStorage implements AutoCloseable {
+@@ -212,7 +212,21 @@ public class SavedDataStorage implements AutoCloseable {
  
          try {
              FileUtil.createDirectoriesSafe(path.getParent());

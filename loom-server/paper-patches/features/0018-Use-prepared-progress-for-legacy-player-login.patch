@@ -5,10 +5,10 @@ Subject: [PATCH] Use prepared progress for legacy player login
 
 
 diff --git a/src/main/java/io/papermc/paper/connection/HorriblePlayerLoginEventHack.java b/src/main/java/io/papermc/paper/connection/HorriblePlayerLoginEventHack.java
-index e6511bddcdf1dc455d17d91d733aad055d2301dc..71586e8cc2f98fed6390cba923108fa74de83f5e 100644
+index e1215b7403fb90a51b810036ccc38faaa81d29b1..ba1bbac01f96b55142a1af76f7d34735aed1c291 100644
 --- a/src/main/java/io/papermc/paper/connection/HorriblePlayerLoginEventHack.java
 +++ b/src/main/java/io/papermc/paper/connection/HorriblePlayerLoginEventHack.java
-@@ -79,8 +79,9 @@ public class HorriblePlayerLoginEventHack {
+@@ -80,8 +80,9 @@ public class HorriblePlayerLoginEventHack {
          if (connection.savedPlayerForLegacyEvents != null) {
              player = connection.savedPlayerForLegacyEvents;
          } else {

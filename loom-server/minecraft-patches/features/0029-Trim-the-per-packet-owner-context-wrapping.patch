@@ -13,10 +13,10 @@ level, which is safe because both paths run on the single-threaded
 packet drain.
 
 diff --git a/net/minecraft/network/Connection.java b/net/minecraft/network/Connection.java
-index 8fbbbc11856193996f3b8a99009c75604d147b0c..a37e34a4e1b6aaf75a702ebb98fee4070109aa9f 100644
+index f7f1d4573a6ce06ff6fb8548af60b4428642a7d1..30631cd2db35020eaf65a1eedf6d823c3ac4af75 100644
 --- a/net/minecraft/network/Connection.java
 +++ b/net/minecraft/network/Connection.java
-@@ -655,26 +655,50 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -620,26 +620,50 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
      private static int joinAttemptsThisTick; // Paper - Buffer joins to world
      private static int currTick; // Paper - Buffer joins to world
  
@@ -75,7 +75,7 @@ index 8fbbbc11856193996f3b8a99009c75604d147b0c..a37e34a4e1b6aaf75a702ebb98fee407
              } finally {
                  net.minecraft.server.threading.TickRegions.popContext(context);
              }
-@@ -684,8 +708,8 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
+@@ -649,8 +673,8 @@ public class Connection extends SimpleChannelInboundHandler<Packet<?>> {
          action.run();
      }
  
@@ -87,10 +87,10 @@ index 8fbbbc11856193996f3b8a99009c75604d147b0c..a37e34a4e1b6aaf75a702ebb98fee407
  
      public void tick() {
 diff --git a/net/minecraft/network/PacketProcessor.java b/net/minecraft/network/PacketProcessor.java
-index 2900503c1278e339eac992d81c402b671a6c62ef..8aa2e8938f4cfc22cb185566e2c143f33dab35e2 100644
+index 776c732b968c1272caceb11709999e71a76edf27..ed32f9b18fc05e983d41092c41771c607f6476ed 100644
 --- a/net/minecraft/network/PacketProcessor.java
 +++ b/net/minecraft/network/PacketProcessor.java
-@@ -138,20 +138,28 @@ public class PacketProcessor implements AutoCloseable {
+@@ -202,20 +202,28 @@ public class PacketProcessor implements AutoCloseable {
              final int minChunkZ = chunkPos.z() - radius;
              final int maxChunkX = chunkPos.x() + radius;
              final int maxChunkZ = chunkPos.z() + radius;

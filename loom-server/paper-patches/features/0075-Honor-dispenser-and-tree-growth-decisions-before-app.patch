@@ -1,0 +1,218 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 23:53:52 +0200
+Subject: [PATCH] Honor dispenser and tree growth decisions before applying
+ their effects
+
+
+diff --git a/src/main/java/io/papermc/paper/plugin/manager/PaperEventManager.java b/src/main/java/io/papermc/paper/plugin/manager/PaperEventManager.java
+index f46ca13a2c65797420ac3bde179766a76eac1e2e..35ab876f6004229b73c6e07557b7cf6286155ccd 100644
+--- a/src/main/java/io/papermc/paper/plugin/manager/PaperEventManager.java
++++ b/src/main/java/io/papermc/paper/plugin/manager/PaperEventManager.java
+@@ -66,6 +66,11 @@ class PaperEventManager {
+             || event instanceof org.bukkit.event.entity.ExplosionPrimeEvent
+             || event instanceof org.bukkit.event.entity.EntityExplodeEvent
+             || event instanceof org.bukkit.event.block.BlockExplodeEvent
++            || event instanceof io.papermc.paper.event.block.BlockFailedDispenseEvent
++            || event instanceof io.papermc.paper.event.block.BlockPreDispenseEvent
++            || event instanceof org.bukkit.event.block.BlockDispenseEvent
++            || event instanceof org.bukkit.event.world.StructureGrowEvent
++            || event instanceof org.bukkit.event.block.BlockFertilizeEvent
+             || event instanceof org.bukkit.event.block.TNTPrimeEvent
+             || event instanceof org.bukkit.event.block.BlockIgniteEvent;
+         if (inlineDecision) {
+diff --git a/src/main/java/io/papermc/paper/plugin/manager/compat/EventSemanticIndex.java b/src/main/java/io/papermc/paper/plugin/manager/compat/EventSemanticIndex.java
+index feee5d71b1fb1bac6ab5f9a933107a3cad3fd01d..224330752ca55a4cb72beff987daa582f1d0da92 100644
+--- a/src/main/java/io/papermc/paper/plugin/manager/compat/EventSemanticIndex.java
++++ b/src/main/java/io/papermc/paper/plugin/manager/compat/EventSemanticIndex.java
+@@ -63,8 +63,9 @@ public final class EventSemanticIndex {
+             hasMonitor |= lane(listener.getPriority()) == Lane.MONITOR;
+         }
+ 
+-        // A respawn listener chooses a destination even though the event is not cancellable.
+-        final boolean mutableResult = event instanceof org.bukkit.event.player.PlayerRespawnEvent;
++        // Listeners can change the destination or effect flag even without Cancellable.
++        final boolean mutableResult = event instanceof org.bukkit.event.player.PlayerRespawnEvent
++            || event instanceof io.papermc.paper.event.block.BlockFailedDispenseEvent;
+         final boolean orderedDecision = cancellable || mutableResult || listeners.length > 1;
+         final boolean observerOnly = !cancellable && !mutableResult && !hasMonitor;
+         return new EventSemantics(event.getEventName(), cancellable, orderedDecision, hasMonitor, observerOnly);
+diff --git a/src/test/java/io/papermc/paper/plugin/manager/DispenserDecisionTest.java b/src/test/java/io/papermc/paper/plugin/manager/DispenserDecisionTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..d45910b38cee36fe1ccdc770740078fe95b019d0
+--- /dev/null
++++ b/src/test/java/io/papermc/paper/plugin/manager/DispenserDecisionTest.java
+@@ -0,0 +1,74 @@
++package io.papermc.paper.plugin.manager;
++
++import io.papermc.paper.event.block.BlockFailedDispenseEvent;
++import io.papermc.paper.event.block.BlockPreDispenseEvent;
++import io.papermc.paper.event.block.PaperBlockDispenseEvent;
++import io.papermc.paper.plugin.manager.compat.EventSemanticIndex;
++import java.util.ArrayList;
++import java.util.List;
++import org.bukkit.Location;
++import org.bukkit.TreeType;
++import org.bukkit.World;
++import org.bukkit.block.Block;
++import org.bukkit.event.Cancellable;
++import org.bukkit.event.Event;
++import org.bukkit.event.EventPriority;
++import org.bukkit.event.block.BlockDispenseEvent;
++import org.bukkit.event.block.BlockFertilizeEvent;
++import org.bukkit.event.world.StructureGrowEvent;
++import org.bukkit.inventory.ItemStack;
++import org.bukkit.plugin.RegisteredListener;
++import org.bukkit.support.environment.Normal;
++import org.bukkit.util.Vector;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.when;
++
++@Normal
++class DispenserDecisionTest {
++    @Test
++    void listenersCanVetoDispensingAndGrowthBeforeTheCallerCommits() {
++        final Block block = mock(Block.class);
++        final ItemStack item = mock(ItemStack.class);
++        final Location target = new Location(mock(World.class), 1, 64, 1);
++        for (final boolean staging : List.of(false, true)) {
++            for (final Event event : List.<Event>of(
++                new BlockPreDispenseEvent(block, item, 0),
++                new PaperBlockDispenseEvent(block, item, new Vector()),
++                new StructureGrowEvent(target, TreeType.TREE, false, null, new ArrayList<>()),
++                new BlockFertilizeEvent(block, null, new ArrayList<>())
++            )) {
++                BoundedEventTestSupport.dispatch(event, staging, delivered -> ((Cancellable) delivered).setCancelled(true));
++                assertTrue(((Cancellable) event).isCancelled(), event.getEventName());
++            }
++        }
++    }
++
++    @Test
++    void dispenserReadsTheFinalVelocity() {
++        final Vector redirect = new Vector(2, 3, 4);
++        for (final boolean staging : List.of(false, true)) {
++            final PaperBlockDispenseEvent event = new PaperBlockDispenseEvent(mock(Block.class), mock(ItemStack.class), new Vector());
++            BoundedEventTestSupport.dispatch(event, staging, delivered -> ((BlockDispenseEvent) delivered).setVelocity(redirect));
++            assertEquals(redirect, event.getVelocity());
++        }
++    }
++
++    @Test
++    void aSingleListenerCanSuppressTheEmptyDispenserEffect() {
++        final RegisteredListener listener = mock(RegisteredListener.class);
++        when(listener.getPriority()).thenReturn(EventPriority.NORMAL);
++        for (final boolean staging : List.of(false, true)) {
++            final BlockFailedDispenseEvent event = new BlockFailedDispenseEvent(mock(Block.class));
++            final var semantics = new EventSemanticIndex().resolve(event, new RegisteredListener[]{listener});
++            assertTrue(semantics.orderedDecision());
++            assertFalse(semantics.observerOnly());
++            BoundedEventTestSupport.dispatch(event, staging, delivered -> ((BlockFailedDispenseEvent) delivered).shouldPlayEffect(false));
++            assertFalse(event.shouldPlayEffect());
++        }
++    }
++}
+diff --git a/src/test/java/net/minecraft/world/level/LevelCaptureContextTest.java b/src/test/java/net/minecraft/world/level/LevelCaptureContextTest.java
+index 40c60ef1b289e385757fb02ef2afe50aff56e731..7fe89b065f0b09781ddbb31efddec262fd85e5cd 100644
+--- a/src/test/java/net/minecraft/world/level/LevelCaptureContextTest.java
++++ b/src/test/java/net/minecraft/world/level/LevelCaptureContextTest.java
+@@ -5,6 +5,7 @@ import ca.spottedleaf.concurrentutil.util.Priority;
+ import java.lang.reflect.Constructor;
+ import java.lang.reflect.InvocationTargetException;
+ import java.lang.reflect.Method;
++import java.util.ArrayList;
+ import java.util.List;
+ import java.util.concurrent.atomic.AtomicBoolean;
+ import java.util.concurrent.atomic.AtomicReference;
+@@ -21,8 +22,16 @@ import net.minecraft.world.level.chunk.ChunkAccess;
+ import net.minecraft.world.level.chunk.LevelChunk;
+ import net.minecraft.world.level.chunk.status.ChunkStatus;
+ import net.minecraft.world.level.block.entity.BlockEntity;
++import org.bukkit.Bukkit;
++import org.bukkit.Location;
+ import org.bukkit.TreeType;
++import org.bukkit.World;
++import org.bukkit.block.Block;
++import org.bukkit.block.BlockState;
+ import org.bukkit.craftbukkit.block.CraftBlockState;
++import org.bukkit.event.block.BlockFertilizeEvent;
++import org.bukkit.event.world.StructureGrowEvent;
++import org.bukkit.plugin.PluginManager;
+ import org.bukkit.support.environment.Normal;
+ import org.junit.jupiter.api.Assertions;
+ import org.junit.jupiter.api.Test;
+@@ -121,6 +130,69 @@ public class LevelCaptureContextTest {
+         }
+     }
+ 
++    @Test
++    public void stagedGrowthHonorsTheFinalFertilizerDecision() throws InterruptedException {
++        for (final boolean overrideVeto : List.of(false, true)) {
++            final ServerLevel level = mockLevel();
++            final ServerChunkCache chunks = Mockito.mock(ServerChunkCache.class);
++            final LevelChunk loadedChunk = Mockito.mock(LevelChunk.class);
++            final CraftBlockState state = Mockito.mock(CraftBlockState.class);
++            final BlockPos target = new BlockPos(0, 64, 0);
++            Mockito.when(level.getChunkSource()).thenReturn(chunks);
++            Mockito.when(chunks.getChunkAtIfLoadedImmediately(0, 0)).thenReturn(loadedChunk);
++            Mockito.when(loadedChunk.getPos()).thenReturn(new ChunkPos(0, 0));
++            Mockito.when(state.getWorldHandle()).thenReturn(level);
++            Mockito.when(state.isPlaced()).thenReturn(true);
++            Mockito.when(state.getFlags()).thenReturn(3);
++
++            final List<BlockState> states = new ArrayList<>(List.of(state));
++            final Location location = new Location(Mockito.mock(World.class), 0, 64, 0);
++            final StructureGrowEvent structure = new StructureGrowEvent(location, TreeType.TREE, false, null, states);
++            final BlockFertilizeEvent fertilizer = new BlockFertilizeEvent(Mockito.mock(Block.class), null, states);
++            final PluginManager plugins = Mockito.mock(PluginManager.class);
++            final AtomicBoolean inheritedVeto = new AtomicBoolean();
++            Mockito.doAnswer(invocation -> {
++                structure.setCancelled(true);
++                return null;
++            }).when(plugins).callEvent(structure);
++            Mockito.doAnswer(invocation -> {
++                inheritedVeto.set(fertilizer.isCancelled());
++                if (overrideVeto) {
++                    fertilizer.setCancelled(false);
++                }
++                return null;
++            }).when(plugins).callEvent(fertilizer);
++
++            final Throwable failure = runOnTickThread(() -> {
++                final TickRegions.RegionContext context = TickRegions.pushRegionContext(level, 0, 0, 0, 0);
++                try (var bukkit = Mockito.mockStatic(Bukkit.class)) {
++                    bukkit.when(Bukkit::getPluginManager).thenReturn(plugins);
++                    final RegionTickStaging.Session session = RegionTickStaging.newSession();
++                    RegionTickStaging.begin(session);
++                    try {
++                        Assertions.assertTrue(RegionTickStaging.stageTreeDecision(structure, fertilizer, states, level, target));
++                    } finally {
++                        RegionTickStaging.end();
++                    }
++                    Mockito.verifyNoInteractions(plugins);
++                    Mockito.verify(state, Mockito.never()).place(Mockito.anyInt());
++                    RegionTickStaging.applyAndClear(session, level);
++                } finally {
++                    TickRegions.popContext(context);
++                }
++            });
++            if (failure != null) {
++                Assertions.fail(failure);
++            }
++
++            Mockito.verify(plugins).callEvent(structure);
++            Mockito.verify(plugins).callEvent(fertilizer);
++            Assertions.assertTrue(inheritedVeto.get());
++            Mockito.verify(state, Mockito.times(overrideVeto ? 1 : 0)).place(3);
++            Mockito.verify(level, Mockito.times(overrideVeto ? 1 : 0)).checkCapturedTreeStateForObserverNotify(target, state);
++        }
++    }
++
+     @Test
+     public void unloadedTreeCommitResumesAfterTheChunkOwnerIsReady() throws InterruptedException {
+         final ServerLevel level = mockLevel();

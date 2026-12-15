@@ -5,7 +5,7 @@ Subject: [PATCH] Reduce per-tick owner-domain and runtime overhead
 
 
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index 32040364d000ce683dbaf8a6498c00cc0d53af55..903b075d3e76bf22970422626b91260edb7e3a8d 100644
+index e471dbd2bfabede03b3b7a4c74af03a308186543..1260b0ac279467e4dbf15c01d5f6215849b68cc5 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
 @@ -550,7 +550,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
@@ -25,16 +25,7 @@ index 32040364d000ce683dbaf8a6498c00cc0d53af55..903b075d3e76bf22970422626b91260e
              throw new IllegalStateException("Negative counter");
          }
  
-@@ -599,6 +600,8 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
-             return;
-         }
- 
-+        this.playerTickingRequests.remove(chunkKey);
-+
-         final ca.spottedleaf.moonrise.patches.chunk_system.scheduling.NewChunkHolder chunkHolder = ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)(ServerLevel)(Object)this).moonrise$getChunkTaskScheduler()
-             .chunkHolderManager.getChunkHolder(chunkKey);
- 
-@@ -975,6 +978,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -974,6 +975,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
                  loomDiagnostics.record(LoomTickSectionDiagnostics.BLOCK_ENTITIES, System.nanoTime() - loomBlockEntitiesStart);
              }
              profiler.pop();
@@ -408,7 +399,7 @@ index b9748a392c9f76e61a1b673085b4dd74c007c70d..fb859a35f5267ed00828f2df2d5b8f57
 +    }
  }
 diff --git a/net/minecraft/world/level/NaturalSpawner.java b/net/minecraft/world/level/NaturalSpawner.java
-index 49e6e732e593f0d034db88cc3832f57e4b29472d..75bcee8cfc88c91c121217d00e3195e2af84c35e 100644
+index 79b349ad36e0e3a471cded580d35b460a30e3bea..03fd3b19ff002a8225824045ee3a24355f667d00 100644
 --- a/net/minecraft/world/level/NaturalSpawner.java
 +++ b/net/minecraft/world/level/NaturalSpawner.java
 @@ -302,7 +302,7 @@ public final class NaturalSpawner {

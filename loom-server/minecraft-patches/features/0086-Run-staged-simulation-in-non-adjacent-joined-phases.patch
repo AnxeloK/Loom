@@ -5,10 +5,10 @@ Subject: [PATCH] Run staged simulation in non-adjacent joined phases
 
 
 diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
-index cc93959c7d4bf3d94893e9b33a3267df90ec8865..a9b5ce0fac5df7f72c1044543952930b2c09bb61 100644
+index 2db17febd218c0d52d3ef75425efb1ea72a166ef..06eef5b676bae87a017ada405e23c7335255da64 100644
 --- a/net/minecraft/server/level/ServerChunkCache.java
 +++ b/net/minecraft/server/level/ServerChunkCache.java
-@@ -211,7 +211,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -212,7 +212,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
                  return;
              }
  
@@ -17,7 +17,7 @@ index cc93959c7d4bf3d94893e9b33a3267df90ec8865..a9b5ce0fac5df7f72c1044543952930b
              final it.unimi.dsi.fastutil.longs.Long2ObjectMap<ArrayList<LevelChunk>> byRegion =
                  new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
              for (int i = 0; i < size; ++i) {
-@@ -244,7 +244,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -245,7 +245,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
                  final ChunkTickGroup group = new ChunkTickGroup(this, regionChunks.toArray(LevelChunk[]::new));
                  tasks.add(new net.minecraft.server.threading.TickRegions.RegionBoundTask(minX, minZ, minX, minZ, maxX, maxZ, group));
              }
@@ -27,10 +27,10 @@ index cc93959c7d4bf3d94893e9b33a3267df90ec8865..a9b5ce0fac5df7f72c1044543952930b
  
          private boolean matches(final LevelChunk[] chunks, final int size) {
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index 83db93a69fd26e2116b33d5a4a088df1e4101a8f..2a717c175421f84af92325211a37ca9aaae0d927 100644
+index 2a68b1cca1c864a3100b787f0a7e39e455659901..d906725f9906b3a415126a6bf3f0a7f27a75b5bf 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
-@@ -1511,21 +1511,37 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1510,21 +1510,37 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
          this.guardEntityTick(this.tickNonPassengerConsumer, entity);
      }
  
@@ -72,7 +72,7 @@ index 83db93a69fd26e2116b33d5a4a088df1e4101a8f..2a717c175421f84af92325211a37ca9a
                  return true;
              }
          }
-@@ -1556,21 +1572,27 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1555,21 +1571,27 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
          final java.util.List<Entity> toTick = new java.util.ArrayList<>();
          this.entityTickList.forEach(toTick::add);
          final int count = toTick.size();
@@ -104,7 +104,7 @@ index 83db93a69fd26e2116b33d5a4a088df1e4101a8f..2a717c175421f84af92325211a37ca9a
              byRegion.computeIfAbsent(key, k -> new java.util.ArrayList<>()).add(e);
          }
          if (byRegion.size() <= 1) {
-@@ -1590,23 +1612,17 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1589,23 +1611,17 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
              loomBucketDebug ? new java.util.concurrent.atomic.AtomicLongArray(byRegion.size()) : null;
          final int[] loomBucketSizes = loomBucketDebug ? new int[byRegion.size()] : null;
          int loomBucketIndex = 0;
@@ -133,7 +133,7 @@ index 83db93a69fd26e2116b33d5a4a088df1e4101a8f..2a717c175421f84af92325211a37ca9a
              // Dispatch chunk: an actual occupied chunk inside the cell (used for bounds validation only).
              final ChunkPos dispatchPos = regionEntities.get(0).chunkPosition();
              final int dispatchX = dispatchPos.x();
-@@ -1617,13 +1633,16 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1616,13 +1632,16 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
              }
              final EntityTickGroup group = new EntityTickGroup(regionEntities, loomBucketNanos, loomTaskIndex);
              groups.add(group);
@@ -380,10 +380,10 @@ index a0323d4b0de6cb886e5c7f7f2b3ec4cd6350ce87..60e43f1c4f698cf13a068f52975509da
                              return true;
                          } else {
 diff --git a/net/minecraft/world/entity/ai/goal/MeleeAttackGoal.java b/net/minecraft/world/entity/ai/goal/MeleeAttackGoal.java
-index 4ac8b0f115e80b5dfe7ee315c1ec3aafdab9e79b..421f59eeb06741874c89dbd12471f012a616717e 100644
+index fcf5f6aaab78f9dbefe9fe55aaeeb8d684aaf661..c19423af36d768ecdf2fcec83d5b75dc9cbdd405 100644
 --- a/net/minecraft/world/entity/ai/goal/MeleeAttackGoal.java
 +++ b/net/minecraft/world/entity/ai/goal/MeleeAttackGoal.java
-@@ -126,12 +126,28 @@ public class MeleeAttackGoal extends Goal {
+@@ -131,12 +131,28 @@ public class MeleeAttackGoal extends Goal {
  
      protected void checkAndPerformAttack(final LivingEntity target) {
          if (this.canPerformAttack(target)) {
@@ -413,13 +413,13 @@ index 4ac8b0f115e80b5dfe7ee315c1ec3aafdab9e79b..421f59eeb06741874c89dbd12471f012
 +    }
 +
      protected void resetAttackCooldown() {
-         this.ticksUntilNextAttack = this.adjustedTickDelay(20);
+         this.ticksUntilNextAttack = this.adjustedTickDelay(this.attackInterval);
      }
 diff --git a/net/minecraft/world/entity/item/PrimedTnt.java b/net/minecraft/world/entity/item/PrimedTnt.java
-index 615a339dff62d72d8298188a5beef0fc6cb02a33..0648847cf29573d7bb0dcd8979fc8de8ea4f28be 100644
+index 155dc0b431d733efded7612248adb009f07fd9e1..1cbed4381e71e41fb0560e22a6cfaf2f961400db 100644
 --- a/net/minecraft/world/entity/item/PrimedTnt.java
 +++ b/net/minecraft/world/entity/item/PrimedTnt.java
-@@ -103,6 +103,12 @@ public class PrimedTnt extends Entity implements TraceableEntity {
+@@ -102,6 +102,12 @@ public class PrimedTnt extends Entity implements TraceableEntity {
          return 0.04;
      }
  
@@ -431,9 +431,9 @@ index 615a339dff62d72d8298188a5beef0fc6cb02a33..0648847cf29573d7bb0dcd8979fc8de8
 +
      @Override
      public void tick() {
-         if (!this.level().spigotConfig.acquirePrimedTntTick()) { return; } // Spigot; Loom - exact parallel quota
+         if (!this.level().acquirePrimedTntTick(this.level().paperConfig().fixes.maxTntPerTick)) { return; } // Loom - exact parallel quota
 diff --git a/net/minecraft/world/entity/monster/Creeper.java b/net/minecraft/world/entity/monster/Creeper.java
-index 4a90294f8d8447bb2f2cef7572119274a1a2c62e..e8efd104997a0c6bdb23dadea1166d8bcb1f8700 100644
+index 68d731447740742992c6decc8d20da46477d4d07..c1716f56e2798b68778ea6fe6c1a569f24ef10d6 100644
 --- a/net/minecraft/world/entity/monster/Creeper.java
 +++ b/net/minecraft/world/entity/monster/Creeper.java
 @@ -123,6 +123,11 @@ public class Creeper extends Monster {
@@ -449,10 +449,10 @@ index 4a90294f8d8447bb2f2cef7572119274a1a2c62e..e8efd104997a0c6bdb23dadea1166d8b
      public void tick() {
          if (this.isAlive()) {
 diff --git a/net/minecraft/world/entity/vehicle/minecart/MinecartTNT.java b/net/minecraft/world/entity/vehicle/minecart/MinecartTNT.java
-index 1016e910940237b44dafaf0806af283827178463..c3c523ddb471847feceed89f5ab3143d4a5a9b21 100644
+index 8f338cfd8d54e170108d5eb53bb3d7f7d83e867b..5cb96ea9e09d811b0adc73167277a411745f2cdf 100644
 --- a/net/minecraft/world/entity/vehicle/minecart/MinecartTNT.java
 +++ b/net/minecraft/world/entity/vehicle/minecart/MinecartTNT.java
-@@ -47,6 +47,12 @@ public class MinecartTNT extends AbstractMinecart {
+@@ -46,6 +46,12 @@ public class MinecartTNT extends AbstractMinecart {
          return Blocks.TNT.defaultBlockState();
      }
  

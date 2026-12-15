@@ -5,10 +5,10 @@ Subject: [PATCH] Bound entity push queries
 
 
 diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
-index 0600f0d2fdd3344723e9f100c124c2ed5d80942a..d9dee88ffc87ff3d1548e78209a69bf1db066c8b 100644
+index 4425c5c54d81bebcd129f93ee512822841cb1e03..5ed4eec70699451041706c53229f4d67fd2f04bb 100644
 --- a/net/minecraft/world/entity/LivingEntity.java
 +++ b/net/minecraft/world/entity/LivingEntity.java
-@@ -3902,34 +3902,54 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -3927,34 +3927,54 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
              return;
          }
  
@@ -74,10 +74,10 @@ index 0600f0d2fdd3344723e9f100c124c2ed5d80942a..d9dee88ffc87ff3d1548e78209a69bf1
                  }
  
 diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
-index 48f6772d5fb359cd29ad2331567fbeebb0f61832..4b29b9b131f58424693568e4bf3ed8baa1afeea5 100644
+index db60646ad1d35b617400c1966d653e989d2142e6..3c7e5378f36d5cdaf6dbe92e4a558788f4a69385 100644
 --- a/net/minecraft/world/level/Level.java
 +++ b/net/minecraft/world/level/Level.java
-@@ -1970,6 +1970,32 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -2005,6 +2005,32 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
          // Paper end - rewrite chunk system
      }
  
@@ -109,4 +109,4 @@ index 48f6772d5fb359cd29ad2331567fbeebb0f61832..4b29b9b131f58424693568e4bf3ed8ba
 +
      @Override
      public <T extends Entity> List<T> getEntities(final EntityTypeTest<Entity, T> type, final AABB bb, final Predicate<? super T> selector) {
-         List<T> output = Lists.newArrayList();
+         List<T> output = new ArrayList<>();

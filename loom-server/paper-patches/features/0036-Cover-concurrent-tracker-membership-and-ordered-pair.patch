@@ -6,14 +6,15 @@ Subject: [PATCH] Cover concurrent tracker membership and ordered pairing
 
 diff --git a/src/test/java/net/minecraft/server/level/ChunkMapTrackingTest.java b/src/test/java/net/minecraft/server/level/ChunkMapTrackingTest.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..87b04d43a61b5c2d79ae9ddc54d036c86a88e577
+index 0000000000000000000000000000000000000000..3a2d7472335f290c4df66ca91340b8cae1fc5c06
 --- /dev/null
 +++ b/src/test/java/net/minecraft/server/level/ChunkMapTrackingTest.java
-@@ -0,0 +1,363 @@
+@@ -0,0 +1,365 @@
 +package net.minecraft.server.level;
 +
 +import ca.spottedleaf.moonrise.common.list.ReferenceList;
 +import ca.spottedleaf.moonrise.common.util.TickThread;
++import io.papermc.paper.configuration.WorldConfiguration;
 +import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 +import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 +import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
@@ -38,7 +39,6 @@ index 0000000000000000000000000000000000000000..87b04d43a61b5c2d79ae9ddc54d036c8
 +import org.junit.jupiter.api.BeforeAll;
 +import org.junit.jupiter.api.Test;
 +import io.papermc.paper.entity.activation.ActivationType;
-+import org.spigotmc.SpigotWorldConfig;
 +import static org.junit.jupiter.api.Assertions.*;
 +import static org.mockito.Mockito.*;
 +
@@ -294,9 +294,11 @@ index 0000000000000000000000000000000000000000..87b04d43a61b5c2d79ae9ddc54d036c8
 +            when(level.dimension()).thenReturn(Level.OVERWORLD);
 +            when(level.players()).thenReturn(List.of());
 +            when(level.debugSynchronizers()).thenReturn(mock(LevelDebugSynchronizers.class));
-+            final SpigotWorldConfig config = mock(SpigotWorldConfig.class);
-+            config.otherTrackingRange = 48;
-+            set(level, "spigotConfig", config);
++            final WorldConfiguration config = mock(WorldConfiguration.class);
++            config.entities = mock(WorldConfiguration.Entities.class);
++            config.entities.trackingRange = mock(WorldConfiguration.Entities.TrackingRange.class);
++            config.entities.trackingRange.other = 48;
++            when(level.paperConfig()).thenReturn(config);
 +            set(map, "level", level);
 +            set(map, "entityMap", Int2ObjectMaps.synchronize(new Int2ObjectOpenHashMap<>()));
 +            set(map, "trackerEntities", entities);

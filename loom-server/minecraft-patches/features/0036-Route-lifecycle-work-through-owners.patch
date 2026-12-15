@@ -19,7 +19,7 @@ index a814512fcfb85312474ae2c2c21443843bf57831..1d7cba490e4024a192503711963684c7
  
      public MoonriseRegionFileIO.RegionDataController.WriteData moonrise$startWrite(
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/io/MoonriseRegionFileIO.java b/ca/spottedleaf/moonrise/patches/chunk_system/io/MoonriseRegionFileIO.java
-index 775d93d35855e394e5eccf0ad80eca43b1ed9562..f63bb55f57ac053f22a4b2fa533b36a088dfb089 100644
+index e9dc38d934ede23f17e18893ee207d9fbbd26449..13e63492a655014495c9d1359765c110e01aa58e 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/io/MoonriseRegionFileIO.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/io/MoonriseRegionFileIO.java
 @@ -17,6 +17,7 @@ import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
@@ -166,11 +166,11 @@ index 775d93d35855e394e5eccf0ad80eca43b1ed9562..f63bb55f57ac053f22a4b2fa533b36a0
              return this.inProgressTasks.get() != 0L;
          }
 diff --git a/net/minecraft/advancements/AdvancementProgress.java b/net/minecraft/advancements/AdvancementProgress.java
-index b6ca9b6303a8201bdbbc7c224998fdad9dff8a4f..5c2c5dcc1924db36e3065deb177f14d5d16abef5 100644
+index 13643e284df344736d4771070ffc1e9db23e61ae..1500ca5b2f267db17fc4603d7162c3d1528ad696 100644
 --- a/net/minecraft/advancements/AdvancementProgress.java
 +++ b/net/minecraft/advancements/AdvancementProgress.java
-@@ -57,6 +57,14 @@ public class AdvancementProgress implements Comparable<AdvancementProgress> {
-         this.criteria = Maps.newHashMap();
+@@ -56,6 +56,14 @@ public class AdvancementProgress implements Comparable<AdvancementProgress> {
+         this.criteria = new HashMap<>();
      }
  
 +    public AdvancementProgress copy() {
@@ -185,7 +185,7 @@ index b6ca9b6303a8201bdbbc7c224998fdad9dff8a4f..5c2c5dcc1924db36e3065deb177f14d5
          Set<String> names = requirements.names();
          this.criteria.entrySet().removeIf(entry -> !names.contains(entry.getKey()));
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index 622ca4115986b9202f0fca2c4347388af53ead9a..bb9a189de8ebff446ae9d2f53924d490ca57ec45 100644
+index 2246e54e1af755a1df0619fa0f0b59a33a68a35d..ce8e2a697ff9934f253b67b499ff58ee7d84a42c 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
 @@ -36,6 +36,7 @@ import java.util.Map.Entry;
@@ -196,7 +196,7 @@ index 622ca4115986b9202f0fca2c4347388af53ead9a..bb9a189de8ebff446ae9d2f53924d490
  import java.util.concurrent.atomic.AtomicReference;
  import java.util.concurrent.locks.LockSupport;
  import java.util.function.BooleanSupplier;
-@@ -304,7 +305,9 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -308,7 +309,9 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
      protected WorldData worldData;
      private LevelData.RespawnData effectiveRespawnData = LevelData.RespawnData.DEFAULT;
      private int emptyTicks;
@@ -207,7 +207,7 @@ index 622ca4115986b9202f0fca2c4347388af53ead9a..bb9a189de8ebff446ae9d2f53924d490
      private final SuppressedExceptionCollector suppressedExceptions = new SuppressedExceptionCollector();
      private final DiscontinuousFrame tickFrame;
      private final PacketProcessor packetProcessor;
-@@ -665,6 +668,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -671,6 +674,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
  
      // Paper start - rework world loading process
      protected void initPostWorld() {
@@ -215,7 +215,7 @@ index 622ca4115986b9202f0fca2c4347388af53ead9a..bb9a189de8ebff446ae9d2f53924d490
          // Paper start - Configurable player collision; Handle collideRule team for player collision toggle
          final ServerScoreboard scoreboard = this.getScoreboard();
          final java.util.Collection<String> toRemove = scoreboard.getPlayerTeams().stream().filter(team -> team.getName().startsWith("collideRule_")).map(net.minecraft.world.scores.PlayerTeam::getName).collect(java.util.stream.Collectors.toList());
-@@ -981,10 +985,23 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -988,10 +992,23 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
              result = true;
          }
  
@@ -240,7 +240,7 @@ index 622ca4115986b9202f0fca2c4347388af53ead9a..bb9a189de8ebff446ae9d2f53924d490
      public void saveGlobalData(final boolean flush) {
          this.scoreboard.storeToSaveDataIfDirty(this.getDataStorage().computeIfAbsent(ScoreboardSaveData.TYPE));
          // Paper end - split out global level data
-@@ -1000,15 +1017,130 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1008,15 +1025,130 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
  
      public boolean saveEverything(final boolean silent, final boolean flush, final boolean force) {
          try {
@@ -373,7 +373,7 @@ index 622ca4115986b9202f0fca2c4347388af53ead9a..bb9a189de8ebff446ae9d2f53924d490
  
      @Override
      public void close() {
-@@ -1052,9 +1184,10 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1060,9 +1192,10 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          }
          // CraftBukkit end
          this.getConnection().stop();
@@ -383,9 +383,9 @@ index 622ca4115986b9202f0fca2c4347388af53ead9a..bb9a189de8ebff446ae9d2f53924d490
              LOGGER.info("Saving players");
 +            this.playerList.awaitPendingPlayerSaves();
              this.playerList.saveAll();
-             this.playerList.removeAll(this.isRestarting); // Paper
+             this.playerList.removeAllForShutdown(this.isRestarting); // Paper
              this.getConnection().handleAllDisconnections(); // Paper
-@@ -1088,7 +1221,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1096,7 +1229,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
  
          this.saveAllChunks(false, true, false, true); // Paper - rewrite chunk system
  
@@ -394,7 +394,7 @@ index 622ca4115986b9202f0fca2c4347388af53ead9a..bb9a189de8ebff446ae9d2f53924d490
          this.savedDataStorage.close();
          this.resources.close();
  
-@@ -1138,6 +1271,28 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1146,6 +1279,28 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          this.halt(wait, false);
      }
      public void halt(final boolean wait, final boolean isRestarting) {
@@ -423,7 +423,7 @@ index 622ca4115986b9202f0fca2c4347388af53ead9a..bb9a189de8ebff446ae9d2f53924d490
          this.isRestarting = isRestarting;
          this.hasLoggedStop = true; // Paper - Debugging
          if (this.isDebugging()) io.papermc.paper.util.TraceUtil.dumpTraceForThread("Server stopped"); // Paper - Debugging
-@@ -1811,7 +1966,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1822,7 +1977,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          Profiler.get().push("save");
          final boolean fullSave = this.autosavePeriod > 0 && this.tickCount % this.autosavePeriod == 0;
          try {
@@ -432,7 +432,7 @@ index 622ca4115986b9202f0fca2c4347388af53ead9a..bb9a189de8ebff446ae9d2f53924d490
              if (playerSaveInterval > 0) {
                  this.playerList.saveAll(playerSaveInterval);
              }
-@@ -1824,7 +1979,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1835,7 +1990,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
                  }
              }
          } finally {
@@ -441,7 +441,7 @@ index 622ca4115986b9202f0fca2c4347388af53ead9a..bb9a189de8ebff446ae9d2f53924d490
          }
          Profiler.get().pop();
          // Paper end - Incremental chunk and player saving
-@@ -2439,6 +2594,16 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2453,6 +2608,16 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          return super.scheduleExecutables() && !this.isStopped();
      }
  
@@ -458,7 +458,7 @@ index 622ca4115986b9202f0fca2c4347388af53ead9a..bb9a189de8ebff446ae9d2f53924d490
      @Override
      public void executeIfPossible(final Runnable command) {
          if (this.isStopped()) {
-@@ -3030,7 +3195,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -3048,7 +3213,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
      }
  
      public boolean isCurrentlySaving() {
@@ -468,10 +468,10 @@ index 622ca4115986b9202f0fca2c4347388af53ead9a..bb9a189de8ebff446ae9d2f53924d490
  
      public boolean isTimeProfilerRunning() {
 diff --git a/net/minecraft/server/PlayerAdvancements.java b/net/minecraft/server/PlayerAdvancements.java
-index e70701663abd6f19a506690167d80f0dceab8000..8c0c3db53f83171e5ebcc7caa3f297c3cc02e049 100644
+index 50d7dfbc7865a4a55ef1b2bad58e33189f92b0c1..b694a54ca0eac616b094abb810cd83f5a013d033 100644
 --- a/net/minecraft/server/PlayerAdvancements.java
 +++ b/net/minecraft/server/PlayerAdvancements.java
-@@ -64,6 +64,13 @@ public class PlayerAdvancements {
+@@ -64,13 +64,20 @@ public class PlayerAdvancements {
  
      public PlayerAdvancements(
          final DataFixer dataFixer, final PlayerList playerList, final ServerAdvancementManager manager, final Path playerSavePath, final ServerPlayer player
@@ -485,16 +485,15 @@ index e70701663abd6f19a506690167d80f0dceab8000..8c0c3db53f83171e5ebcc7caa3f297c3
      ) {
          this.playerList = playerList;
          this.playerSavePath = playerSavePath;
-@@ -71,7 +78,7 @@ public class PlayerAdvancements {
+         this.player = player;
          this.tree = manager.tree();
-         int defaultVersion = 1343;
          this.codec = DataFixTypes.ADVANCEMENTS.wrapCodec(PlayerAdvancements.Data.CODEC, dataFixer, 1343);
 -        this.load(manager);
 +        this.load(manager, loadedData);
      }
  
      public void setPlayer(final ServerPlayer player) {
-@@ -111,36 +118,64 @@ public class PlayerAdvancements {
+@@ -110,36 +117,64 @@ public class PlayerAdvancements {
      }
  
      private void load(final ServerAdvancementManager manager) {
@@ -529,7 +528,7 @@ index e70701663abd6f19a506690167d80f0dceab8000..8c0c3db53f83171e5ebcc7caa3f297c3
      }
  
      public void save() {
--        if (org.spigotmc.SpigotConfig.disableAdvancementSaving) return; // Spigot
+-        if (io.papermc.paper.configuration.GlobalConfiguration.get().advancements.disableSaving) return; // Spigot
 -        JsonElement json = this.codec.encodeStart(JsonOps.INSTANCE, this.asData()).getOrThrow();
 +        final JsonElement snapshot = this.captureSave();
 +        if (snapshot != null) {
@@ -544,7 +543,7 @@ index e70701663abd6f19a506690167d80f0dceab8000..8c0c3db53f83171e5ebcc7caa3f297c3
 +    }
 +
 +    public @Nullable Data captureSaveData() {
-+        if (org.spigotmc.SpigotConfig.disableAdvancementSaving) return null; // Spigot
++        if (io.papermc.paper.configuration.GlobalConfiguration.get().advancements.disableSaving) return null; // Spigot
 +        return this.asData();
 +    }
 +
@@ -568,7 +567,7 @@ index e70701663abd6f19a506690167d80f0dceab8000..8c0c3db53f83171e5ebcc7caa3f297c3
  
      private void applyFrom(final ServerAdvancementManager manager, final PlayerAdvancements.Data data) {
          data.forEach((id, progress) -> {
-@@ -160,7 +195,7 @@ public class PlayerAdvancements {
+@@ -159,7 +194,7 @@ public class PlayerAdvancements {
          Map<Identifier, AdvancementProgress> map = new LinkedHashMap<>();
          this.progress.forEach((advancement, progress) -> {
              if (progress.hasProgress()) {
@@ -577,7 +576,7 @@ index e70701663abd6f19a506690167d80f0dceab8000..8c0c3db53f83171e5ebcc7caa3f297c3
              }
          });
          return new PlayerAdvancements.Data(map);
-@@ -350,7 +385,7 @@ public class PlayerAdvancements {
+@@ -358,7 +393,7 @@ public class PlayerAdvancements {
          }
      }
  
@@ -587,18 +586,19 @@ index e70701663abd6f19a506690167d80f0dceab8000..8c0c3db53f83171e5ebcc7caa3f297c3
              .xmap(PlayerAdvancements.Data::new, PlayerAdvancements.Data::map);
  
 diff --git a/net/minecraft/server/commands/SaveAllCommand.java b/net/minecraft/server/commands/SaveAllCommand.java
-index 299991905c24a7018f8ac60d0c16e56fa43cd710..315622400592063d7dcf90bd5ed9e94460276ddd 100644
+index d72669b9c0e189d55c647a6ddecf248e18fec378..a416cfa1779e79c0dd89f9a97b0736869ba33af7 100644
 --- a/net/minecraft/server/commands/SaveAllCommand.java
 +++ b/net/minecraft/server/commands/SaveAllCommand.java
-@@ -2,16 +2,12 @@ package net.minecraft.server.commands;
+@@ -2,8 +2,6 @@ package net.minecraft.server.commands;
  
  import com.mojang.brigadier.Command;
  import com.mojang.brigadier.CommandDispatcher;
 -import com.mojang.brigadier.exceptions.CommandSyntaxException;
 -import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
+ import net.minecraft.commands.CommandPermissionLevels;
  import net.minecraft.commands.CommandSourceStack;
  import net.minecraft.commands.Commands;
- import net.minecraft.network.chat.Component;
+@@ -11,8 +9,6 @@ import net.minecraft.network.chat.Component;
  import net.minecraft.server.MinecraftServer;
  
  public class SaveAllCommand {
@@ -607,7 +607,7 @@ index 299991905c24a7018f8ac60d0c16e56fa43cd710..315622400592063d7dcf90bd5ed9e944
      public static void register(final CommandDispatcher<CommandSourceStack> dispatcher) {
          dispatcher.register(
              Commands.literal("save-all")
-@@ -21,15 +17,18 @@ public class SaveAllCommand {
+@@ -22,15 +18,18 @@ public class SaveAllCommand {
          );
      }
  
@@ -634,10 +634,10 @@ index 299991905c24a7018f8ac60d0c16e56fa43cd710..315622400592063d7dcf90bd5ed9e944
      }
  }
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index a1b5815050cc6100739eb4848ded4160635e9eb0..52dee1d914f46da2ed8dc582096f673642979849 100644
+index 3d5979c49e18088269df4fed8b37222443616dac..b88ebd43ec287c5d3e7106e5a5505daa16a2fde2 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
-@@ -479,14 +479,24 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -483,14 +483,24 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      // Paper end - rewrite chunk system
  
      public ServerPlayer(final MinecraftServer server, final ServerLevel level, final GameProfile gameProfile, final ClientInformation clientInformation) {
@@ -786,10 +786,10 @@ index 38690e87424cd427543f770d8937fef3f15e24c0..9648a45d1fc0f266812b7d345d0504ec
      }
  }
 diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
-index 740abe3e1c0d83c46877a8da0cd5eeb81ce0df73..de8356c8266b1a50de3738d3116b4846ffd380fb 100644
+index 6ee4d5d96ee1c7f1291884993fca0262d8fd36c0..62a84133fa03109e6d6d09f410499c92371ec4aa 100644
 --- a/net/minecraft/server/players/PlayerList.java
 +++ b/net/minecraft/server/players/PlayerList.java
-@@ -19,6 +19,7 @@ import java.util.Map;
+@@ -20,6 +20,7 @@ import java.util.Map;
  import java.util.Optional;
  import java.util.Set;
  import java.util.UUID;
@@ -800,12 +800,12 @@ index 740abe3e1c0d83c46877a8da0cd5eeb81ce0df73..de8356c8266b1a50de3738d3116b4846
 @@ -116,6 +117,7 @@ public abstract class PlayerList {
      private final MinecraftServer server;
      private final List<ServerPlayer> players = new java.util.concurrent.CopyOnWriteArrayList(); // CraftBukkit - ArrayList -> CopyOnWriteArrayList: Iterator safety
-     private final Map<UUID, ServerPlayer> playersByUUID = Maps.newHashMap();
+     private final Map<UUID, ServerPlayer> playersByUUID = new HashMap<>();
 +    private final PlayerSaveQueue playerSaveQueue = new PlayerSaveQueue(); // Loom - keep async autosaves ordered with logout and shutdown
-     private final Map<NameAndId, PermissionLevel> playerPermissions = Maps.newHashMap();
      private final UserBanList bans;
      private final IpBanList ipBans;
-@@ -546,21 +548,137 @@ public abstract class PlayerList {
+     private final ServerOpList ops;
+@@ -545,21 +547,137 @@ public abstract class PlayerList {
          }
      }
  
@@ -948,10 +948,10 @@ index 740abe3e1c0d83c46877a8da0cd5eeb81ce0df73..de8356c8266b1a50de3738d3116b4846
 +    }
 +    // Loom end - capture player state under PLAYER ownership and write it under ASYNC_IO
 +
-     public net.kyori.adventure.text.@Nullable Component remove(final ServerPlayer player) { // CraftBukkit - return string // Paper - return Component
+     public net.kyori.adventure.text.@Nullable Component remove(final ServerPlayer player) { // Paper - return Component
          // Paper start - Fix kick event leave message not being sent
          return this.remove(player, net.kyori.adventure.text.Component.translatable("multiplayer.player.left", net.kyori.adventure.text.format.NamedTextColor.YELLOW, io.papermc.paper.configuration.GlobalConfiguration.get().messages.useDisplayNameInQuitMessage ? player.getBukkitEntity().displayName() : io.papermc.paper.adventure.PaperAdventure.asAdventure(player.getDisplayName())));
-@@ -612,7 +730,16 @@ public abstract class PlayerList {
+@@ -611,7 +729,16 @@ public abstract class PlayerList {
              player.drop(carried, false, net.minecraft.util.Prediction.PREDICTED);
          }
          // Paper end - Drop carried item when player has disconnected
@@ -995,7 +995,7 @@ index 740abe3e1c0d83c46877a8da0cd5eeb81ce0df73..de8356c8266b1a50de3738d3116b4846
 -            for (final ServerPlayer player : this.players) {
 -            if (interval == -1 || now - player.lastSave >= interval) {
 -                this.save(player);
--                if (interval != -1 && ++numSaved >= io.papermc.paper.configuration.GlobalConfiguration.get().playerAutoSave.maxPerTick()) {
+-                if (interval != -1 && ++numSaved >= io.papermc.paper.configuration.GlobalConfiguration.get().players.autoSave.maxPerTick()) {
 -                    break;
 +        net.minecraft.server.threading.runtime.OwnerDomainExecutor.assertGlobalOwner(this.server, "save-all-players");
 +        int numSaved = 0;
@@ -1018,7 +1018,7 @@ index 740abe3e1c0d83c46877a8da0cd5eeb81ce0df73..de8356c8266b1a50de3738d3116b4846
 +                    saved = true;
                  }
              }
-+            if (saved && interval != -1 && ++numSaved >= io.papermc.paper.configuration.GlobalConfiguration.get().playerAutoSave.maxPerTick()) {
++            if (saved && interval != -1 && ++numSaved >= io.papermc.paper.configuration.GlobalConfiguration.get().players.autoSave.maxPerTick()) {
 +                break;
              }
 +        }
@@ -1027,7 +1027,7 @@ index 740abe3e1c0d83c46877a8da0cd5eeb81ce0df73..de8356c8266b1a50de3738d3116b4846
      }
  
      public UserWhiteList getWhiteList() {
-@@ -1384,9 +1539,14 @@ public abstract class PlayerList {
+@@ -1394,9 +1549,14 @@ public abstract class PlayerList {
  
      // CraftBukkit start
      public ServerStatsCounter getPlayerStats(final ServerPlayer player) {
@@ -1042,7 +1042,7 @@ index 740abe3e1c0d83c46877a8da0cd5eeb81ce0df73..de8356c8266b1a50de3738d3116b4846
              return this.getPlayerStats(gameProfile);
          } else {
              return playerStatsCounter;
-@@ -1422,11 +1582,17 @@ public abstract class PlayerList {
+@@ -1432,11 +1592,17 @@ public abstract class PlayerList {
      }
  
      public PlayerAdvancements getPlayerAdvancements(final ServerPlayer player) {
@@ -1131,7 +1131,7 @@ index 6b7cad2ff1b2490090e18925e4380d3202350527..ffc7103102639214c60201a213df3ad0
  
      private static void enqueueRegion(final Owner owner, final Runnable task) {
 diff --git a/net/minecraft/stats/ServerStatsCounter.java b/net/minecraft/stats/ServerStatsCounter.java
-index f5beb001b938072e78c0ead7e0ad0499784ed1cf..259af6a325c74da87f179e935f2ce069a59d352d 100644
+index b4bd2e3bbbcafcfdd4a7f3633910a4192f7b07ff..18e2b1bf7c71fc4b9c7604b727f082334a3ca899 100644
 --- a/net/minecraft/stats/ServerStatsCounter.java
 +++ b/net/minecraft/stats/ServerStatsCounter.java
 @@ -36,6 +36,7 @@ import net.minecraft.util.StrictJsonParser;
@@ -1165,7 +1165,7 @@ index f5beb001b938072e78c0ead7e0ad0499784ed1cf..259af6a325c74da87f179e935f2ce069
          // Paper start - Moved after stat fetching for player state file
          // Moves the loading after vanilla loading, so it overrides the values.
          // Disables saving any forced stats, so it stays at the same value (without enabling disableStatSaving)
-@@ -88,18 +84,54 @@ public class ServerStatsCounter extends StatsCounter {
+@@ -87,18 +83,54 @@ public class ServerStatsCounter extends StatsCounter {
          // Paper end - Moved after stat fetching for player state file
      }
  
@@ -1184,7 +1184,7 @@ index f5beb001b938072e78c0ead7e0ad0499784ed1cf..259af6a325c74da87f179e935f2ce069
 +    }
 +
      public void save() {
--        if (org.spigotmc.SpigotConfig.disableStatSaving) return; // Spigot
+-        if (io.papermc.paper.configuration.GlobalConfiguration.get().stats.disableSaving) return; // Spigot
 +        final JsonElement snapshot = this.captureSave();
 +        if (snapshot != null) {
 +            this.writeSave(snapshot);
@@ -1198,7 +1198,7 @@ index f5beb001b938072e78c0ead7e0ad0499784ed1cf..259af6a325c74da87f179e935f2ce069
 +    }
 +
 +    public @Nullable Map<Stat<?>, Integer> captureSaveData() {
-+        if (org.spigotmc.SpigotConfig.disableStatSaving) return null; // Spigot
++        if (io.papermc.paper.configuration.GlobalConfiguration.get().stats.disableSaving) return null; // Spigot
 +        return Map.copyOf(this.stats);
 +    }
 +
@@ -1222,7 +1222,7 @@ index f5beb001b938072e78c0ead7e0ad0499784ed1cf..259af6a325c74da87f179e935f2ce069
  
      @Override
      public void setValue(final Player player, final Stat<?> stat, final int count) {
-@@ -116,19 +148,24 @@ public class ServerStatsCounter extends StatsCounter {
+@@ -109,19 +141,24 @@ public class ServerStatsCounter extends StatsCounter {
      }
  
      public void parse(final DataFixer fixerUpper, final JsonElement element) {
@@ -1289,10 +1289,10 @@ index 3c1d74c92948d550bd8d96e9603b743bb34ef2c5..61b09e77d09cd19c1948144bf472aea9
  
      public Stat<T> get(final T argument) {
 diff --git a/net/minecraft/world/level/chunk/storage/RegionFileStorage.java b/net/minecraft/world/level/chunk/storage/RegionFileStorage.java
-index 154b571b33c868c6520ab563d8cd5482f1c288c3..e15c83000686df52bdd4433ee2bf74f7b8e77389 100644
+index 7e815fee19ab2c283bf1fdc3d6a530d4101de3de..772873e8f9163424cbf23d8b6c2d15955e2e3ac6 100644
 --- a/net/minecraft/world/level/chunk/storage/RegionFileStorage.java
 +++ b/net/minecraft/world/level/chunk/storage/RegionFileStorage.java
-@@ -98,6 +98,11 @@ public class RegionFileStorage implements AutoCloseable, ca.spottedleaf.moonrise
+@@ -72,6 +72,11 @@ public class RegionFileStorage implements AutoCloseable, ca.spottedleaf.moonrise
          return ret == null || ret.isEmpty() ? null : ret.get();
      }
  
@@ -1305,7 +1305,7 @@ index 154b571b33c868c6520ab563d8cd5482f1c288c3..e15c83000686df52bdd4433ee2bf74f7
      public synchronized final RegionFile moonrise$getRegionFileIfExists(final int chunkX, final int chunkZ) throws IOException {
          return this.getRegionFile(new ChunkPos(chunkX, chunkZ), false);
 diff --git a/net/minecraft/world/level/storage/PlayerDataStorage.java b/net/minecraft/world/level/storage/PlayerDataStorage.java
-index 142a34eb046c87f16b73023c83218d8752922fbe..ee82a06da534d052540408ba61218ce2961a8f05 100644
+index 90a4ec046c527453006479017f2ae3f5802111b2..72129ecaaf32f3508a04217714ae40c731c1ae6d 100644
 --- a/net/minecraft/world/level/storage/PlayerDataStorage.java
 +++ b/net/minecraft/world/level/storage/PlayerDataStorage.java
 @@ -17,6 +17,7 @@ import net.minecraft.util.ProblemReporter;
@@ -1320,7 +1320,7 @@ index 142a34eb046c87f16b73023c83218d8752922fbe..ee82a06da534d052540408ba61218ce2
      }
  
      public void save(final Player player) {
--        if (org.spigotmc.SpigotConfig.disablePlayerDataSaving) return; // Spigot
+-        if (io.papermc.paper.configuration.GlobalConfiguration.get().players.disableSaving) return; // Spigot
 +        final PendingSave pendingSave = this.captureSave(player);
 +        if (pendingSave != null) {
 +            this.writeSave(pendingSave);
@@ -1329,7 +1329,7 @@ index 142a34eb046c87f16b73023c83218d8752922fbe..ee82a06da534d052540408ba61218ce2
 +
 +    // Loom start - split owner-bound capture from asynchronous file I/O
 +    public @Nullable PendingSave captureSave(final Player player) {
-+        if (org.spigotmc.SpigotConfig.disablePlayerDataSaving) return null; // Spigot
++        if (io.papermc.paper.configuration.GlobalConfiguration.get().players.disableSaving) return null; // Spigot
          try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(player.problemPath(), LOGGER)) {
              TagValueOutput output = TagValueOutput.createWithContext(reporter, player.registryAccess());
              player.saveWithoutId(output);
@@ -1368,10 +1368,10 @@ index 142a34eb046c87f16b73023c83218d8752922fbe..ee82a06da534d052540408ba61218ce2
          Path playerDirPath = this.playerDir.toPath();
          String idString = nameAndId.id().toString();
 diff --git a/net/minecraft/world/level/storage/SavedDataStorage.java b/net/minecraft/world/level/storage/SavedDataStorage.java
-index 27bee69ba6c0630c83295fc3e7bc76f3f61a9bca..528d7abcba6222a737fa7689ee835ad2059b18bc 100644
+index 61b2c291bd6bf4bbb3fc87c290b16d70a3fd9c10..395ddf1b6d5921f87339feef961429a1a6ca0dfb 100644
 --- a/net/minecraft/world/level/storage/SavedDataStorage.java
 +++ b/net/minecraft/world/level/storage/SavedDataStorage.java
-@@ -151,7 +151,9 @@ public class SavedDataStorage implements AutoCloseable {
+@@ -152,7 +152,9 @@ public class SavedDataStorage implements AutoCloseable {
  
          Map<SavedDataType<?>, CompoundTag> tagsToSave = this.collectDirtyTagsToSave();
          if (tagsToSave.isEmpty()) {

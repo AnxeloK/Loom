@@ -5,10 +5,10 @@ Subject: [PATCH] Expose asynchronous player respawn completion
 
 
 diff --git a/src/main/java/org/bukkit/entity/Player.java b/src/main/java/org/bukkit/entity/Player.java
-index 190313bc060d5f8440cec7c249ad1d2f1074f5bc..58bf2db14adc8966449b5cb96c731242e2e2e091 100644
+index e763c44f999df2814be8fbc2dfb9eceead2e77db..66b104bd5fc4361741f351c1c3655e25ecd5f0bc 100644
 --- a/src/main/java/org/bukkit/entity/Player.java
 +++ b/src/main/java/org/bukkit/entity/Player.java
-@@ -294,6 +294,18 @@ public interface Player extends HumanEntity, Conversable, OfflinePlayer, PluginM
+@@ -305,6 +305,18 @@ public interface Player extends HumanEntity, Conversable, OfflinePlayer, PluginM
       */
      public boolean isTransferred();
  

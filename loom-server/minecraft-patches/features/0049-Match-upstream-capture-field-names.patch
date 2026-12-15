@@ -5,10 +5,10 @@ Subject: [PATCH] Match upstream capture field names
 
 
 diff --git a/net/minecraft/world/level/Level.java b/net/minecraft/world/level/Level.java
-index 4b29b9b131f58424693568e4bf3ed8baa1afeea5..c691f11560ed74e005341ed9511758eda6ffd2dc 100644
+index 3c7e5378f36d5cdaf6dbe92e4a558788f4a69385..4545753b8f588442ee05f68aeb9bde7aef717d92 100644
 --- a/net/minecraft/world/level/Level.java
 +++ b/net/minecraft/world/level/Level.java
-@@ -150,14 +150,19 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -151,14 +151,19 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
  
      // Loom start - legacy Paper capture-field compatibility
      // Upstream Paper exposed these mutable public fields as the de facto NMS plugin API for world
@@ -30,7 +30,7 @@ index 4b29b9b131f58424693568e4bf3ed8baa1afeea5..c691f11560ed74e005341ed9511758ed
      @Nullable
      public List<net.minecraft.world.entity.item.ItemEntity> captureDrops;
  
-@@ -1863,7 +1868,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -1898,7 +1903,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
                  return captured;
              }
          } else if (this.legacyCaptureActive(LevelCaptureContext.BLOCK_STATES)) { // Loom - legacy Paper capture-field compatibility
@@ -39,7 +39,7 @@ index 4b29b9b131f58424693568e4bf3ed8baa1afeea5..c691f11560ed74e005341ed9511758ed
              if (captured != null) {
                  return captured;
              }
-@@ -1889,7 +1894,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
+@@ -1924,7 +1929,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable, ca.spottedl
              }
              // Loom start - legacy Paper capture-field compatibility
              if (this.legacyCaptureActive(LevelCaptureContext.BLOCK_STATES)) {
@@ -49,10 +49,10 @@ index 4b29b9b131f58424693568e4bf3ed8baa1afeea5..c691f11560ed74e005341ed9511758ed
              }
              // Loom end - legacy Paper capture-field compatibility
 diff --git a/net/minecraft/world/level/chunk/LevelChunk.java b/net/minecraft/world/level/chunk/LevelChunk.java
-index 3177f6d9b81df2952092c09c1a5002d730d2f6f2..ea12b336ad5b942c9ce35e40d56ecab60573a04b 100644
+index 2f21c84a419bb1febc090e1c3506ad0eef67e4ec..23e22c8752d984ab7a4c03289d6c85ec60bd30c2 100644
 --- a/net/minecraft/world/level/chunk/LevelChunk.java
 +++ b/net/minecraft/world/level/chunk/LevelChunk.java
-@@ -569,7 +569,7 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
+@@ -581,7 +581,7 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource, ca.spot
              ? captureContext.getCapturedBlockEntity(pos)
              : null;
          if (blockEntity == null && this.level.legacyCaptureActive(LevelCaptureContext.BLOCK_STATES)) { // Loom - legacy Paper capture-field compatibility

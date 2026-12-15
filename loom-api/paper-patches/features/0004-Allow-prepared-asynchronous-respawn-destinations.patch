@@ -67,10 +67,10 @@ index aecee13574ae025850b3a9bf51e6fc3a3420a2a9..d752c390a45eb178304fad1194fb177c
      @NotNull
 diff --git a/src/test/java/org/bukkit/event/PlayerRespawnLocationTest.java b/src/test/java/org/bukkit/event/PlayerRespawnLocationTest.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..4e45b37cab54363197dd2b88d0269b3954e73a8c
+index 0000000000000000000000000000000000000000..441c9cd2cc00db39c208b75bfb69df700511f376
 --- /dev/null
 +++ b/src/test/java/org/bukkit/event/PlayerRespawnLocationTest.java
-@@ -0,0 +1,99 @@
+@@ -0,0 +1,112 @@
 +package org.bukkit.event;
 +
 +import java.util.concurrent.CompletableFuture;
@@ -80,93 +80,106 @@ index 0000000000000000000000000000000000000000..4e45b37cab54363197dd2b88d0269b39
 +import org.bukkit.entity.Player;
 +import org.bukkit.event.player.PlayerRespawnEvent;
 +import org.junit.jupiter.api.Test;
-+import static org.junit.jupiter.api.Assertions.*;
-+import static org.mockito.Mockito.*;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertSame;
++import static org.junit.jupiter.api.Assertions.assertThrows;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++import static org.mockito.Mockito.mock;
 +
 +class PlayerRespawnLocationTest {
 +    private final World world = mock(World.class);
-+    private final Location original = new Location(world, 8.5, 70, 8.5);
-+    private final Location safe = new Location(world, 120.5, 75, -250.5);
-+    private final PlayerRespawnEvent event = new PlayerRespawnEvent(mock(Player.class), original, false);
++    private final Location original = new Location(this.world, 8.5, 70, 8.5);
++    private final Location safe = new Location(this.world, 120.5, 75, -250.5);
++    private final PlayerRespawnEvent event = new PlayerRespawnEvent(mock(Player.class), this.original, false);
 +
-+    @Test void preparationDoesNotBlockOrReplaceTheSynchronousView() {
++    @Test
++    void preparationDoesNotBlockOrReplaceTheSynchronousView() {
 +        CompletableFuture<Location> preparation = new CompletableFuture<>();
-+        event.setRespawnLocationAsync(preparation);
-+        assertEquals(original, event.getRespawnLocation());
-+        CompletableFuture<Location> selected = event.getRespawnLocationAsync();
++        this.event.setRespawnLocationAsync(preparation);
++        assertEquals(this.original, this.event.getRespawnLocation());
++        CompletableFuture<Location> selected = this.event.getRespawnLocationAsync();
 +        assertFalse(selected.isDone());
-+        preparation.complete(safe);
-+        assertEquals(safe, selected.join());
++        preparation.complete(this.safe);
++        assertEquals(this.safe, selected.join());
 +    }
 +
-+    @Test void aLaterSynchronousListenerWinsBeforeTheEarlierFutureCompletes() {
++    @Test
++    void aLaterSynchronousListenerWinsBeforeTheEarlierFutureCompletes() {
 +        CompletableFuture<Location> preparation = new CompletableFuture<>();
-+        event.setRespawnLocationAsync(preparation);
-+        event.setRespawnLocation(safe);
-+        CompletableFuture<Location> selected = event.getRespawnLocationAsync();
++        this.event.setRespawnLocationAsync(preparation);
++        this.event.setRespawnLocation(this.safe);
++        CompletableFuture<Location> selected = this.event.getRespawnLocationAsync();
 +        assertTrue(selected.isDone());
-+        preparation.complete(original);
-+        assertEquals(safe, selected.join());
-+        assertEquals(safe, event.getRespawnLocationAsync().join());
++        preparation.complete(this.original);
++        assertEquals(this.safe, selected.join());
++        assertEquals(this.safe, this.event.getRespawnLocationAsync().join());
 +    }
 +
-+    @Test void theLastAsynchronousSetterWinsRegardlessOfCompletionOrder() {
++    @Test
++    void theLastAsynchronousSetterWinsRegardlessOfCompletionOrder() {
 +        CompletableFuture<Location> earlier = new CompletableFuture<>();
 +        CompletableFuture<Location> later = new CompletableFuture<>();
-+        event.setRespawnLocationAsync(earlier);
-+        event.setRespawnLocationAsync(later);
-+        later.complete(safe);
-+        earlier.complete(original);
-+        assertEquals(safe, event.getRespawnLocationAsync().join());
++        this.event.setRespawnLocationAsync(earlier);
++        this.event.setRespawnLocationAsync(later);
++        later.complete(this.safe);
++        earlier.complete(this.original);
++        assertEquals(this.safe, this.event.getRespawnLocationAsync().join());
 +    }
 +
-+    @Test void cancellingAReadDoesNotCancelThePreparationOrAnotherRead() {
++    @Test
++    void cancellingAReadDoesNotCancelThePreparationOrAnotherRead() {
 +        CompletableFuture<Location> preparation = new CompletableFuture<>();
-+        event.setRespawnLocationAsync(preparation);
-+        event.getRespawnLocationAsync().cancel(false);
++        this.event.setRespawnLocationAsync(preparation);
++        this.event.getRespawnLocationAsync().cancel(false);
 +        assertFalse(preparation.isCancelled());
-+        preparation.complete(safe);
-+        assertEquals(safe, event.getRespawnLocationAsync().join());
++        preparation.complete(this.safe);
++        assertEquals(this.safe, this.event.getRespawnLocationAsync().join());
 +    }
 +
-+    @Test void locationsAreCopiedAtCompletionAndForEachRead() {
++    @Test
++    void locationsAreCopiedAtCompletionAndForEachRead() {
 +        CompletableFuture<Location> preparation = new CompletableFuture<>();
-+        event.setRespawnLocationAsync(preparation);
-+        Location supplied = safe.clone();
++        this.event.setRespawnLocationAsync(preparation);
++        Location supplied = this.safe.clone();
 +        preparation.complete(supplied);
 +        supplied.setY(1);
-+        Location read = event.getRespawnLocationAsync().join();
-+        assertEquals(safe, read);
++        Location read = this.event.getRespawnLocationAsync().join();
++        assertEquals(this.safe, read);
 +        read.setY(2);
-+        assertEquals(safe, event.getRespawnLocationAsync().join());
-+        event.getRespawnLocationAsync().complete(original);
-+        assertEquals(safe, event.getRespawnLocationAsync().join());
++        assertEquals(this.safe, this.event.getRespawnLocationAsync().join());
++        this.event.getRespawnLocationAsync().complete(this.original);
++        assertEquals(this.safe, this.event.getRespawnLocationAsync().join());
 +    }
 +
-+    @Test void invalidDestinationsFailInsteadOfSelectingTheOriginal() {
++    @Test
++    void invalidDestinationsFailInsteadOfSelectingTheOriginal() {
 +        for (Location invalid : new Location[] {null, new Location(null, 1, 2, 3),
-+                new Location(world, Double.NaN, 2, 3), new Location(world, 1, 2, 3, Float.POSITIVE_INFINITY, 0)}) {
-+            event.setRespawnLocationAsync(CompletableFuture.completedFuture(invalid));
-+            assertThrows(CompletionException.class, () -> event.getRespawnLocationAsync().join());
++                new Location(this.world, Double.NaN, 2, 3), new Location(this.world, 1, 2, 3, Float.POSITIVE_INFINITY, 0)}) {
++            this.event.setRespawnLocationAsync(CompletableFuture.completedFuture(invalid));
++            assertThrows(CompletionException.class, () -> this.event.getRespawnLocationAsync().join());
 +        }
-+        assertThrows(IllegalArgumentException.class, () -> event.setRespawnLocationAsync(null));
++        assertThrows(IllegalArgumentException.class, () -> this.event.setRespawnLocationAsync(null));
 +    }
 +
-+    @Test void preparationFailureAndCancellationReachTheCaller() {
++    @Test
++    void preparationFailureAndCancellationReachTheCaller() {
 +        IllegalStateException failure = new IllegalStateException("World unavailable");
-+        event.setRespawnLocationAsync(CompletableFuture.failedFuture(failure));
-+        assertSame(failure, assertThrows(CompletionException.class, () -> event.getRespawnLocationAsync().join()).getCause());
++        this.event.setRespawnLocationAsync(CompletableFuture.failedFuture(failure));
++        assertSame(failure, assertThrows(CompletionException.class, () -> this.event.getRespawnLocationAsync().join()).getCause());
 +        CompletableFuture<Location> cancelled = new CompletableFuture<>();
-+        event.setRespawnLocationAsync(cancelled);
++        this.event.setRespawnLocationAsync(cancelled);
 +        cancelled.cancel(false);
-+        assertThrows(CompletionException.class, () -> event.getRespawnLocationAsync().join());
++        assertThrows(CompletionException.class, () -> this.event.getRespawnLocationAsync().join());
 +    }
 +
-+    @Test void ordinaryListenersStillPublishAnImmediateIndependentChoice() {
-+        event.setRespawnLocation(safe);
-+        CompletableFuture<Location> selected = event.getRespawnLocationAsync();
++    @Test
++    void ordinaryListenersStillPublishAnImmediateIndependentChoice() {
++        this.event.setRespawnLocation(this.safe);
++        CompletableFuture<Location> selected = this.event.getRespawnLocationAsync();
 +        assertTrue(selected.isDone());
 +        selected.join().setY(1);
-+        assertEquals(safe, event.getRespawnLocationAsync().join());
++        assertEquals(this.safe, this.event.getRespawnLocationAsync().join());
 +    }
 +}

@@ -5,10 +5,10 @@ Subject: [PATCH] Expose asynchronous world unload completion
 
 
 diff --git a/src/main/java/org/bukkit/Bukkit.java b/src/main/java/org/bukkit/Bukkit.java
-index 52ca9eb5408b81126a614686939574bed5d088c0..cafed07a4b8679f3d32588a946f40768fc4d1096 100644
+index 67f2a707849f5b270141ca0f5b0fdf759c841609..edd8a9cf7cb86ab6fde36c3a02a33e93c5064510 100644
 --- a/src/main/java/org/bukkit/Bukkit.java
 +++ b/src/main/java/org/bukkit/Bukkit.java
-@@ -856,6 +856,26 @@ public final class Bukkit {
+@@ -859,6 +859,26 @@ public final class Bukkit {
          return server.unloadWorld(world, save);
      }
  
@@ -36,10 +36,10 @@ index 52ca9eb5408b81126a614686939574bed5d088c0..cafed07a4b8679f3d32588a946f40768
       * Gets the world with the given legacy Bukkit name.
       *
 diff --git a/src/main/java/org/bukkit/Server.java b/src/main/java/org/bukkit/Server.java
-index ef0069ed4c1d0d0c961ffdcd3159fe5508396bc9..ddf5c2a00dabafb4b1d56eafbd3f94c063d044de 100644
+index 832dd1f220458b04314558fb08c8dad51a206ef2..44108deed7eafddb2f62aec955007d08d5e81c10 100644
 --- a/src/main/java/org/bukkit/Server.java
 +++ b/src/main/java/org/bukkit/Server.java
-@@ -776,6 +776,24 @@ public interface Server extends PluginMessageRecipient, net.kyori.adventure.audi
+@@ -781,6 +781,24 @@ public interface Server extends PluginMessageRecipient, net.kyori.adventure.audi
       */
      public boolean unloadWorld(@NotNull World world, boolean save);
  

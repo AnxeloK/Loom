@@ -1,0 +1,82 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 23:53:52 +0200
+Subject: [PATCH] Enforce the tick start packet budget across tasks and
+ movement batches
+
+
+diff --git a/net/minecraft/network/PacketProcessor.java b/net/minecraft/network/PacketProcessor.java
+index 3b832571882ff0a63f43abb9aed784c54722b4a6..d2ec493861fbaabbb7642cc2029a45f21190534d 100644
+--- a/net/minecraft/network/PacketProcessor.java
++++ b/net/minecraft/network/PacketProcessor.java
+@@ -76,6 +76,10 @@ public class PacketProcessor implements AutoCloseable {
+ 
+         /** Movement is ordered within each world. Every other packet ends the joined prefix. */
+         public DrainResult executeWorldPackets(final net.minecraft.server.MinecraftServer server, final int limit) {
++            return this.executeWorldPackets(server, limit, false);
++        }
++
++        public DrainResult executeWorldPackets(final net.minecraft.server.MinecraftServer server, final int limit, final boolean urgentOnly) {
+             if (!PacketProcessor.this.isSameThread() || this.closed) {
+                 throw new IllegalStateException("Packet batch used outside its packet owner or after close");
+             }
+@@ -96,7 +100,7 @@ public class PacketProcessor implements AutoCloseable {
+                 return new DrainResult(0, 0);
+             }
+             final ListenerAndPacket<?> first = PacketProcessor.this.packetsToBeHandled.peek();
+-            if (first == null) {
++            if (first == null || (urgentOnly && !first.isUrgentControlPacket())) {
+                 return new DrainResult(0, 0);
+             }
+             if (!first.isWorldMovementPacket()
+@@ -114,6 +118,7 @@ public class PacketProcessor implements AutoCloseable {
+                 for (int index = 0; index < limit; ++index) {
+                     final ListenerAndPacket<?> head = index == 0 ? first : PacketProcessor.this.packetsToBeHandled.peek();
+                     if (head == null || !head.isWorldMovementPacket()
++                        || (urgentOnly && !head.isUrgentControlPacket())
+                         || !(head.listener() instanceof net.minecraft.server.network.ServerGamePacketListenerImpl listener)) {
+                         break;
+                     }
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+index 56572f66fd78ea526e23c235c468e760a87d822a..0244e23a5d5da05b5247ac5df7660e7ee1730aae 100644
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -1403,6 +1403,10 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+     }
+ 
+     private boolean executeTickStartPacket(final TickStartPacketDrain drain, final PacketProcessor.@Nullable PacketBatch batch) {
++        // Interleaved tasks and the joined packet phase share a single tick-start budget.
++        if (!this.shouldDrainTickStartPacket(drain)) {
++            return false;
++        }
+         final boolean urgent = batch == null && this.packetProcessor.hasUrgentPacketAtHead();
+         final long start = Util.getNanos();
+         final PacketProcessor.DrainResult result;
+@@ -1410,8 +1414,16 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+             final boolean executed = this.packetProcessor.executeSinglePacket();
+             result = new PacketProcessor.DrainResult(executed ? 1 : 0, executed && urgent ? 1 : 0);
+         } else {
+-            final int limit = Math.min(256, LOOM_PACKET_TICK_START_MAX_PACKETS - drain.packets);
+-            result = batch.executeWorldPackets(this, limit);
++            int limit = Math.min(256, LOOM_PACKET_TICK_START_MAX_PACKETS - drain.packets);
++            final boolean expired = drain.nanos >= LOOM_PACKET_TICK_START_BUDGET_NANOS;
++            final boolean urgentOnly = expired && drain.packets >= drain.minimumPackets;
++            if (expired) {
++                // Reach the client frame floor, then admit only the remaining urgent prefix.
++                limit = Math.min(limit, urgentOnly
++                    ? LOOM_PACKET_TICK_START_URGENT_MAX_PACKETS - drain.urgentPackets
++                    : drain.minimumPackets - drain.packets);
++            }
++            result = batch.executeWorldPackets(this, limit, urgentOnly);
+         }
+         final long elapsed = Util.getNanos() - start;
+         if (result.packets() > 0) {
+@@ -1568,7 +1580,7 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+         }
+         profiler.popPush("moonrise:run_all_packets");
+         try (PacketProcessor.PacketBatch batch = this.packetProcessor.beginBatch()) {
+-            while (this.shouldDrainTickStartPacket(packetDrain) && this.executeTickStartPacket(packetDrain, batch)) {
++            while (this.executeTickStartPacket(packetDrain, batch)) {
+                 // execute possibly latency sensitive chunk system tasks (see above)
+                 ((ca.spottedleaf.moonrise.patches.chunk_system.server.ChunkSystemMinecraftServer)this).moonrise$executeMidTickTasks(); // Paper - rewrite chunk system
+             }

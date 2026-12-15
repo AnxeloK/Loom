@@ -5,10 +5,10 @@ Subject: [PATCH] Keep merged simulation groups on their serial tick path
 
 
 diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
-index 115a84e1f89d03a97f91adee741ec84539a486d6..4e4a0ee8ff6881b03f44641e380286952a54da36 100644
+index 4cb28f65582d1cd6e0389c094d6c81eb74e9f103..ab0a40795697184109c7da8a163b6fb63c98174f 100644
 --- a/net/minecraft/server/level/ServerChunkCache.java
 +++ b/net/minecraft/server/level/ServerChunkCache.java
-@@ -199,7 +199,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -200,7 +200,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
      private static final class ChunkTickPlan {
          private final ServerLevel world;
          private final LevelChunk[] sourceChunks;
@@ -17,7 +17,7 @@ index 115a84e1f89d03a97f91adee741ec84539a486d6..4e4a0ee8ff6881b03f44641e38028695
          private int randomTickSpeed;
          private net.minecraft.server.threading.RegionTickStaging.@Nullable Session stagingSession;
  
-@@ -207,7 +207,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -208,7 +208,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
              this.world = world;
              this.sourceChunks = Arrays.copyOf(chunks, size);
              if (size <= 1) {
@@ -26,7 +26,7 @@ index 115a84e1f89d03a97f91adee741ec84539a486d6..4e4a0ee8ff6881b03f44641e38028695
                  return;
              }
  
-@@ -222,7 +222,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -223,7 +223,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
                  byRegion.computeIfAbsent(key, ignored -> new ArrayList<>()).add(chunk);
              }
              if (byRegion.size() <= 1) {
@@ -35,7 +35,7 @@ index 115a84e1f89d03a97f91adee741ec84539a486d6..4e4a0ee8ff6881b03f44641e38028695
                  return;
              }
  
-@@ -244,7 +244,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -245,7 +245,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
                  final ChunkTickGroup group = new ChunkTickGroup(this, regionChunks.toArray(LevelChunk[]::new));
                  tasks.add(new net.minecraft.server.threading.TickRegions.RegionBoundTask(minX, minZ, minX, minZ, maxX, maxZ, group));
              }
@@ -44,7 +44,7 @@ index 115a84e1f89d03a97f91adee741ec84539a486d6..4e4a0ee8ff6881b03f44641e38028695
          }
  
          private boolean matches(final LevelChunk[] chunks, final int size) {
-@@ -260,7 +260,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -261,7 +261,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
          }
  
          private boolean isParallel() {
@@ -53,7 +53,7 @@ index 115a84e1f89d03a97f91adee741ec84539a486d6..4e4a0ee8ff6881b03f44641e38028695
          }
  
          private void tick(final int randomTickSpeed) {
-@@ -269,7 +269,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -270,7 +270,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
              this.randomTickSpeed = randomTickSpeed;
              this.stagingSession = session;
              try {
@@ -63,10 +63,10 @@ index 115a84e1f89d03a97f91adee741ec84539a486d6..4e4a0ee8ff6881b03f44641e38028695
              } finally {
                  this.stagingSession = null;
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index ad77b3e4019a7050cc7c014a1d9c8eccdd6fb121..22021f433e89009c2a2a73b9db621ed2dd096537 100644
+index 5293d0396902e9259e5f8a54459ebb10c391dce1..db40842335f4710f150acb094161206562f56762 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
-@@ -1569,11 +1569,8 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1568,11 +1568,8 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
              }
              return;
          }
@@ -79,7 +79,7 @@ index ad77b3e4019a7050cc7c014a1d9c8eccdd6fb121..22021f433e89009c2a2a73b9db621ed2
          // Loom - gated bucket diagnostics: per-bucket entity counts and task wall times, to attribute the
          // parallel-phase wall to imbalance (one dominant bucket) vs per-entity overhead.
          final boolean loomBucketDebug = LOOM_DEBUG_ENTITY_BUCKETS;
-@@ -1606,25 +1603,36 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1605,25 +1602,36 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
              if (loomBucketDebug) {
                  loomBucketSizes[loomTaskIndex] = regionEntities.size();
              }
@@ -131,7 +131,7 @@ index ad77b3e4019a7050cc7c014a1d9c8eccdd6fb121..22021f433e89009c2a2a73b9db621ed2
          if (loomBucketDebug) {
              final long wallMicros = (System.nanoTime() - loomPhaseStart) / 1_000L;
              final StringBuilder line = new StringBuilder(160);
-@@ -1661,6 +1669,37 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1660,6 +1668,37 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
              }
          }
      }

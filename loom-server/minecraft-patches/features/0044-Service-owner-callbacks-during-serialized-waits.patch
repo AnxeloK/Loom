@@ -5,10 +5,10 @@ Subject: [PATCH] Service owner callbacks during serialized waits
 
 
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index 6b39e1e0b8ee1125d162e3575fa33bb246a0ec0f..8ea1faa8de822994975f042ba01e583e22c4d67d 100644
+index 0b9a7ee79c68313b0b7213d1b88a8680e96aa703..a83e463e68530a00807fb3cc49b32b9f07ab6786 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -2631,6 +2631,16 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2645,6 +2645,16 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          return true;
      }
  
@@ -616,10 +616,10 @@ index 0b4f17076ea84112c6ae5b93865f08259f98f078..d21de16dbf859cd0475852a46f60cccc
          private final @Nullable OwnerContext previous;
          private final boolean requireEmptyOnClose;
 diff --git a/net/minecraft/util/thread/BlockableEventLoop.java b/net/minecraft/util/thread/BlockableEventLoop.java
-index c65c7541dab5b9d92715fde50c17a83c7869e81a..96411b3cebe995171ac2d9e47aeec52cfbe8e343 100644
+index e8390272916a75655944d0d494e345af9635da81..338b1515a1144ecb8743123626c6bd45b76ee669 100644
 --- a/net/minecraft/util/thread/BlockableEventLoop.java
 +++ b/net/minecraft/util/thread/BlockableEventLoop.java
-@@ -5,11 +5,13 @@ import com.google.common.collect.Queues;
+@@ -4,12 +4,14 @@ import com.google.common.collect.ImmutableList;
  import com.mojang.jtracy.TracyClient;
  import com.mojang.jtracy.Zone;
  import com.mojang.logging.LogUtils;
@@ -627,12 +627,13 @@ index c65c7541dab5b9d92715fde50c17a83c7869e81a..96411b3cebe995171ac2d9e47aeec52c
  import java.util.List;
  import java.util.Queue;
  import java.util.concurrent.CompletableFuture;
+ import java.util.concurrent.ConcurrentLinkedQueue;
  import java.util.concurrent.Executor;
  import java.util.concurrent.locks.LockSupport;
 +import java.util.function.BiPredicate;
  import java.util.function.BooleanSupplier;
  import java.util.function.Supplier;
- import javax.annotation.CheckReturnValue;
+ import net.minecraft.CrashReport;
 @@ -79,6 +81,59 @@ public abstract class BlockableEventLoop<R extends Runnable> implements Executor
  
          return true;

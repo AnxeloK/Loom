@@ -5,10 +5,10 @@ Subject: [PATCH] Trace owner-domain tick phases
 
 
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index 4935e96a99caf7f9b9aaaa8ce7b4b7685e2782c3..eac99a35ab2a56542bc1033a55ca6ff8e15cdb98 100644
+index 428efd88ab2a4fe473f227ab2fb93958a6d8ded4..2025fd619dbabba2e2f1500cda424c1e5ff1f9cc 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -1954,6 +1954,12 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -1965,6 +1965,12 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
      }
  
      protected void tickServer(final BooleanSupplier haveTime) {
@@ -43,10 +43,10 @@ index 59646a42ece4492d027baa0c2c182dd2d4a5d57a..8bfca8043c6a3f068591fb0d18db53ca
          this.totalNanos[section] += nanos;
          this.maxNanos[section] = Math.max(this.maxNanos[section], nanos);
 diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
-index a5e1eac38dae8b8716913e5953d88818d34af543..682fb7c3bd9e3e88c513be25d598ef9fb32c2904 100644
+index 2569d2fc5651ed61f79b2dadb641af746f743607..b420e52badfe025f2d12f2f01e2f9b4bfbb49de7 100644
 --- a/net/minecraft/server/level/ServerChunkCache.java
 +++ b/net/minecraft/server/level/ServerChunkCache.java
-@@ -1061,18 +1061,23 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -1060,18 +1060,23 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
  
          @Override
          protected boolean pollTask() {

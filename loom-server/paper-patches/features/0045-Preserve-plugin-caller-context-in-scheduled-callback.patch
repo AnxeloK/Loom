@@ -5,7 +5,7 @@ Subject: [PATCH] Preserve plugin caller context in scheduled callbacks
 
 
 diff --git a/src/main/java/io/papermc/paper/threadedregions/scheduler/FoliaEntityScheduler.java b/src/main/java/io/papermc/paper/threadedregions/scheduler/FoliaEntityScheduler.java
-index 811b8efd155540beac19b70afa1885bff570cd3e..02e82f3f4e889d01241f49bdb3163c5b666f8e8c 100644
+index 45cf8599aa5d5c7f1b44702da26fa9869e952eec..2625fbce9ec21ec8b9f34aee316fbc9fd118e911 100644
 --- a/src/main/java/io/papermc/paper/threadedregions/scheduler/FoliaEntityScheduler.java
 +++ b/src/main/java/io/papermc/paper/threadedregions/scheduler/FoliaEntityScheduler.java
 @@ -1,5 +1,7 @@
@@ -39,7 +39,7 @@ index 811b8efd155540beac19b70afa1885bff570cd3e..02e82f3f4e889d01241f49bdb3163c5b
                      this.run.accept(this);
                  } else {
 diff --git a/src/main/java/io/papermc/paper/threadedregions/scheduler/FoliaGlobalRegionScheduler.java b/src/main/java/io/papermc/paper/threadedregions/scheduler/FoliaGlobalRegionScheduler.java
-index 14ffbcb66006878eacf310547dad53718f8308eb..e6d38e5a0b456b43dd6c38cd90ee3163204a49e5 100644
+index 922d82af5289db65f562da82eb51c0a4eb7a3107..d98847b1a1ee6f369d515880eac4a9896fe1e1ab 100644
 --- a/src/main/java/io/papermc/paper/threadedregions/scheduler/FoliaGlobalRegionScheduler.java
 +++ b/src/main/java/io/papermc/paper/threadedregions/scheduler/FoliaGlobalRegionScheduler.java
 @@ -1,5 +1,7 @@

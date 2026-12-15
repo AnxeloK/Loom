@@ -1,0 +1,187 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 23:49:12 +0200
+Subject: [PATCH] Observe pre-login continuation failures and close denied
+ sessions asynchronously
+
+
+diff --git a/net/minecraft/server/network/ServerLoginPacketListenerImpl.java b/net/minecraft/server/network/ServerLoginPacketListenerImpl.java
+index a958589ea3f71b2edf63c9462a0310b1205b4aa8..c638f939d0acf3266309381c71397a9978b43853 100644
+--- a/net/minecraft/server/network/ServerLoginPacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerLoginPacketListenerImpl.java
+@@ -221,24 +221,10 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
+                 // Paper start - Cache authenticator threads
+                 authenticatorPool.execute(() -> {
+                     try {
+-                        GameProfile gameprofile = ServerLoginPacketListenerImpl.this.createOfflineProfile(this.requestedUsername);
+-
+-                        ServerLoginPacketListenerImpl.this.callPlayerPreLoginEvents(gameprofile) // Paper - Add more fields to AsyncPlayerPreLoginEvent
+-                            .whenComplete((completedProfile, throwable) -> {
+-                                if (throwable != null) {
+-                                    ServerLoginPacketListenerImpl.this.disconnect("Failed to verify username!");
+-                                    ServerLoginPacketListenerImpl.this.server.server.getLogger().log(java.util.logging.Level.WARNING, "Exception verifying " + ServerLoginPacketListenerImpl.this.requestedUsername, throwable);
+-                                    return;
+-                                }
+-                                if (!ServerLoginPacketListenerImpl.this.connection.isConnected() || ServerLoginPacketListenerImpl.this.disconnecting) {
+-                                    return;
+-                                }
+-                                ServerLoginPacketListenerImpl.LOGGER.info("UUID of player {} is {}", completedProfile.name(), completedProfile.id());
+-                                ServerLoginPacketListenerImpl.this.startOfflineClientVerification(completedProfile);
+-                            });
++                        final GameProfile profile = this.createOfflineProfile(this.requestedUsername);
++                        this.finishPreLogin(this.callPlayerPreLoginEvents(profile), this::startOfflineClientVerification);
+                     } catch (Exception ex) {
+-                        ServerLoginPacketListenerImpl.this.disconnect("Failed to verify username!");
+-                        ServerLoginPacketListenerImpl.this.server.server.getLogger().log(java.util.logging.Level.WARNING, "Exception verifying " + ServerLoginPacketListenerImpl.this.requestedUsername, ex);
++                        this.failPreLogin(ex);
+                     }
+                 });
+                 // Paper end - Cache authenticator threads
+@@ -247,6 +233,28 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
+         }
+     }
+ 
++    // A legacy callback may complete on the global owner. Observe failures from both the
++    // event and the protocol continuation without waiting for Netty to close the channel.
++    private void finishPreLogin(
++        final java.util.concurrent.CompletableFuture<GameProfile> result, final java.util.function.Consumer<GameProfile> onAllowed
++    ) {
++        result.thenAccept(completedProfile -> {
++            if (this.disconnecting || !this.connection.isConnected()) return;
++            LOGGER.info("UUID of player {} is {}", completedProfile.name(), completedProfile.id());
++            onAllowed.accept(completedProfile);
++        }).exceptionally(failure -> {
++            this.failPreLogin(failure);
++            return null;
++        });
++    }
++
++    private void failPreLogin(final Throwable failure) {
++        LOGGER.warn("Exception verifying {}", this.requestedUsername, failure);
++        if (!this.disconnecting && this.connection.isConnected()) {
++            this.disconnectAsync(Component.literal("Failed to verify username!"));
++        }
++    }
++
+     private void startOfflineClientVerification(final GameProfile profile) {
+         this.resolvedUserProfile = profile;
+         this.state = ServerLoginPacketListenerImpl.State.VERIFYING;
+@@ -334,21 +342,12 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
+                         if (!ServerLoginPacketListenerImpl.this.connection.isConnected()) {
+                             return;
+                         }
+-                        ServerLoginPacketListenerImpl.this.callPlayerPreLoginEvents(profile) // Paper - Add more fields to AsyncPlayerPreLoginEvent
+-                            .whenComplete((completedProfile, throwable) -> {
+-                                if (throwable != null) {
+-                                    ServerLoginPacketListenerImpl.this.disconnect("Failed to verify username!");
+-                                    ServerLoginPacketListenerImpl.LOGGER.warn("Exception verifying {}", clientName, throwable);
+-                                    return;
+-                                }
+-                                if (!ServerLoginPacketListenerImpl.this.connection.isConnected() || ServerLoginPacketListenerImpl.this.disconnecting) {
+-                                    return;
+-                                }
+-                                // CraftBukkit end
+-                                ServerLoginPacketListenerImpl.LOGGER.info("UUID of player {} is {}", completedProfile.name(), completedProfile.id());
+-                                ServerLoginPacketListenerImpl.this.serverActivityMonitor.reportLoginActivity();
+-                                ServerLoginPacketListenerImpl.this.applyConnectionEncryption(completedProfile, sessionKeys);
+-                            });
++                        final ServerLoginPacketListenerImpl listener = ServerLoginPacketListenerImpl.this;
++                        listener.finishPreLogin(listener.callPlayerPreLoginEvents(profile), completedProfile -> {
++                            listener.serverActivityMonitor.reportLoginActivity();
++                            listener.applyConnectionEncryption(completedProfile, sessionKeys);
++                        });
++                        // CraftBukkit end
+                     } else if (ServerLoginPacketListenerImpl.this.server.isSingleplayer()) {
+                         ServerLoginPacketListenerImpl.LOGGER.warn("Failed to verify username but will let them in anyway!");
+                         ServerLoginPacketListenerImpl.this.applyConnectionEncryption(ServerLoginPacketListenerImpl.this.createOfflineProfile(clientName), sessionKeys); // Spigot
+@@ -366,8 +365,7 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
+                     }
+                     // CraftBukkit start - catch all exceptions
+                 } catch (Exception ex) {
+-                    ServerLoginPacketListenerImpl.this.disconnect("Failed to verify username!");
+-                    ServerLoginPacketListenerImpl.LOGGER.warn("Exception verifying {}", clientName, ex);
++                    ServerLoginPacketListenerImpl.this.failPreLogin(ex);
+                     // CraftBukkit end
+                 }
+             }
+@@ -414,26 +412,21 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
+                     event.disallow(asyncEvent.getResult(), asyncEvent.kickMessage()); // Paper - Adventure
+                 }
+                 final GameProfile completedProfile = gameprofile;
+-                final java.util.concurrent.CompletableFuture<GameProfile> future = new java.util.concurrent.CompletableFuture<>();
+-                net.minecraft.server.threading.runtime.OwnerDomainExecutor.execute(
+-                    net.minecraft.server.threading.runtime.OwnerDomainExecutor.global(ServerLoginPacketListenerImpl.this.server, "legacy-pre-login-event"),
++                return net.minecraft.server.threading.runtime.OwnerDomainExecutor.supply(
++                    net.minecraft.server.threading.runtime.OwnerDomainExecutor.global(this.server, "legacy-pre-login-event"),
+                     () -> {
+-                        try {
+-                            server.getPluginManager().callEvent(event);
+-                            if (event.getResult() != PlayerPreLoginEvent.Result.ALLOWED) {
+-                                ServerLoginPacketListenerImpl.this.disconnect(io.papermc.paper.adventure.PaperAdventure.asVanilla(event.kickMessage())); // Paper - Adventure
+-                            }
+-                            future.complete(completedProfile);
+-                        } catch (final Throwable throwable) {
+-                            future.completeExceptionally(throwable);
++                        if (this.disconnecting || !this.connection.isConnected()) return completedProfile;
++                        server.getPluginManager().callEvent(event);
++                        if (event.getResult() != PlayerPreLoginEvent.Result.ALLOWED) {
++                            this.disconnectAsync(io.papermc.paper.adventure.PaperAdventure.asVanilla(event.kickMessage()));
+                         }
++                        return completedProfile;
+                     }
+                 );
+-                return future;
+             }
+ 
+             if (asyncEvent.getLoginResult() != AsyncPlayerPreLoginEvent.Result.ALLOWED) {
+-                this.disconnect(io.papermc.paper.adventure.PaperAdventure.asVanilla(asyncEvent.kickMessage())); // Paper - Adventure
++                this.disconnectAsync(io.papermc.paper.adventure.PaperAdventure.asVanilla(asyncEvent.kickMessage())); // Paper - Adventure
+             }
+             return java.util.concurrent.CompletableFuture.completedFuture(gameprofile); // Paper - Add more fields to AsyncPlayerPreLoginEvent
+         } catch (final Throwable throwable) {
+@@ -518,31 +511,15 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
+             }
+             this.connection.address = new java.net.InetSocketAddress(com.destroystokyo.paper.proxy.VelocityProxy.readAddress(buf), port);
+ 
+-            this.resolvedUserProfile = com.destroystokyo.paper.proxy.VelocityProxy.createProfile(buf);
++            final GameProfile forwardedProfile = com.destroystokyo.paper.proxy.VelocityProxy.createProfile(buf);
++            this.resolvedUserProfile = forwardedProfile;
+ 
+             //TODO Update handling for lazy sessions, might not even have to do anything?
+ 
+             // Proceed with login
+-            authenticatorPool.execute(() -> {
+-                try {
+-                    this.callPlayerPreLoginEvents(this.resolvedUserProfile)
+-                        .whenComplete((gameprofile, throwable) -> {
+-                            if (throwable != null) {
+-                                disconnect("Failed to verify username!");
+-                                server.server.getLogger().log(java.util.logging.Level.WARNING, "Exception verifying " + this.resolvedUserProfile.name(), throwable);
+-                                return;
+-                            }
+-                            if (!ServerLoginPacketListenerImpl.this.connection.isConnected() || ServerLoginPacketListenerImpl.this.disconnecting) {
+-                                return;
+-                            }
+-                            ServerLoginPacketListenerImpl.LOGGER.info("UUID of player {} is {}", gameprofile.name(), gameprofile.id());
+-                            ServerLoginPacketListenerImpl.this.startOfflineClientVerification(gameprofile);
+-                        });
+-                } catch (Exception ex) {
+-                    disconnect("Failed to verify username!");
+-                    server.server.getLogger().log(java.util.logging.Level.WARNING, "Exception verifying " + this.resolvedUserProfile.name(), ex);
+-                }
+-            });
++            authenticatorPool.execute(() -> this.finishPreLogin(
++                this.callPlayerPreLoginEvents(forwardedProfile), this::startOfflineClientVerification
++            ));
+             return;
+         }
+         // Paper end - Add Velocity IP Forwarding Support
+@@ -600,7 +577,7 @@ public class ServerLoginPacketListenerImpl implements ServerLoginPacketListener,
+     // Paper start - mark as packet processor
+     @Override
+     public void onPacketError(final net.minecraft.network.protocol.Packet<?> packet, final Exception e) throws net.minecraft.ReportedException {
+-        this.disconnect(Connection.PACKET_HANDLER_ERROR_DISCONNECT_REASON);
++        this.disconnectAsync(Connection.PACKET_HANDLER_ERROR_DISCONNECT_REASON);
+     }
+     // Paper end - mark as packet processor
+ 

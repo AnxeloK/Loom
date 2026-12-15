@@ -6,10 +6,10 @@ Subject: [PATCH] Reduce region dispatch bookkeeping
 Reuse covering ownership and stable region partitions so region dispatch performs less lease and bucket work on every tick.
 
 diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
-index ba7894cce76ead632003429bbaa9ba8731f92eed..3da0149ce35c19b21668946121e12124b98afcd2 100644
+index b9465092d2c7bb6d1b7f3a4c83c9755f879cd979..bd79179d8d38656ec941f4b9c0e3183996b282e0 100644
 --- a/net/minecraft/server/level/ServerChunkCache.java
 +++ b/net/minecraft/server/level/ServerChunkCache.java
-@@ -199,6 +199,10 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -200,6 +200,10 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
                  net.minecraft.server.threading.RegionTickStaging.newSession();
              final java.util.List<net.minecraft.server.threading.TickRegions.RegionBoundTask> tasks = new java.util.ArrayList<>(byRegion.size());
              for (final java.util.List<net.minecraft.world.level.chunk.LevelChunk> regionChunks : byRegion.values()) {

@@ -5,10 +5,10 @@ Subject: [PATCH] Skip spawning chunk filters without eligible players
 
 
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index 07beca9816209bbc7bf8fecffb7c8ea443200d60..1bb4aa5482c2a23710e1bbb18debaad10407460f 100644
+index cdaaed90d1a832ff4677cb14166b4ee1a5ed780d..18b096a025fd0c8e500d0c07191d17570db33556 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
-@@ -757,6 +757,25 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -745,6 +745,25 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          // Loom start - filter independent player clusters in parallel. The player-ticking list is normally
          // stable, so cache both its exact identity/order and the spatial partition. Workers only write their
          // own result slots; the world owner appends matches afterward in the original order.

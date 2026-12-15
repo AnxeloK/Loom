@@ -6,7 +6,7 @@ Subject: [PATCH] Test packet flush batching and completion
 
 diff --git a/src/test/java/net/minecraft/server/network/PacketFlushTest.java b/src/test/java/net/minecraft/server/network/PacketFlushTest.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..ebe810e2168e448e1a0e19ec1b1514b82c445fc8
+index 0000000000000000000000000000000000000000..00eecf86138bea288323eb377455f5c5594e47be
 --- /dev/null
 +++ b/src/test/java/net/minecraft/server/network/PacketFlushTest.java
 @@ -0,0 +1,219 @@
@@ -206,9 +206,9 @@ index 0000000000000000000000000000000000000000..ebe810e2168e448e1a0e19ec1b1514b8
 +                }
 +            });
 +            f.inOneEventLoopTurn(() -> {
-+                connection.send(new net.minecraft.network.protocol.login.ClientboundLoginCompressionPacket(256),
++                connection.send(new net.minecraft.network.protocol.login.ClientboundSetupCompressionPacket(256),
 +                    future -> compressed[0] = true);
-+                connection.send(new net.minecraft.network.protocol.login.ClientboundLoginCompressionPacket(256));
++                connection.send(new net.minecraft.network.protocol.login.ClientboundSetupCompressionPacket(256));
 +            });
 +            f.expect(0, 1);
 +        }

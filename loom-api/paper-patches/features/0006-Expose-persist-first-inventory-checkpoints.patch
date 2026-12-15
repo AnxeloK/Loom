@@ -5,10 +5,10 @@ Subject: [PATCH] Expose persist first inventory checkpoints
 
 
 diff --git a/src/main/java/org/bukkit/entity/Player.java b/src/main/java/org/bukkit/entity/Player.java
-index dab57c9b8938b0fe88e8af77d30ee184de78b1c8..afafcf3fbebb48a735da1057289cb04cb0f08e46 100644
+index 91a8d52c0b4a34bfef0c0917d808c9096541d2e8..10e128c7aa397e2b1a73ce83322a3ea1cb045e42 100644
 --- a/src/main/java/org/bukkit/entity/Player.java
 +++ b/src/main/java/org/bukkit/entity/Player.java
-@@ -561,6 +561,32 @@ public interface Player extends HumanEntity, Conversable, OfflinePlayer, PluginM
+@@ -572,6 +572,32 @@ public interface Player extends HumanEntity, Conversable, OfflinePlayer, PluginM
          return CompletableFuture.failedFuture(new UnsupportedOperationException("Asynchronous player saves are not supported"));
      }
  

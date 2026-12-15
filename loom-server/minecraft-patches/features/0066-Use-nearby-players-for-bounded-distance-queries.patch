@@ -5,10 +5,10 @@ Subject: [PATCH] Use nearby players for bounded distance queries
 
 
 diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
-index f2900d396b76513de9366da3ec45c2c99badb7c8..38c46eaed79def0e5287b4f4a13d29c244982a8d 100644
+index 1d4577d2edb2d668f8adadfc1d05d68ba4ed451a..0a770b9f22ae0f2890524b3b7505117a51ed5687 100644
 --- a/net/minecraft/server/level/ChunkMap.java
 +++ b/net/minecraft/server/level/ChunkMap.java
-@@ -952,27 +952,54 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+@@ -940,27 +940,54 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
          if (maxDistance <= 0) {
              return false;
          }

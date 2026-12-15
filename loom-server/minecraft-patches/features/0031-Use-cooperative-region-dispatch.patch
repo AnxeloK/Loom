@@ -6,7 +6,7 @@ Subject: [PATCH] Use cooperative region dispatch
 Let tick coordinators participate in fair region batches while preserving phase barriers and deterministic failure handling.
 
 diff --git a/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup.java b/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup.java
-index 9448f253d2a0b6806a4c3bae5f99d966978f41ad..fd73bbb06ccd8bf8db941fc4bb96599ee03f6930 100644
+index 524f1507a64eaf089ffd4b8f006e760e08f6d415..853faac810c0f0f27dd88c7d615ec74e57491741 100644
 --- a/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup.java
 +++ b/ca/spottedleaf/moonrise/patches/chunk_system/level/entity/EntityLookup.java
 @@ -963,6 +963,7 @@ public abstract class EntityLookup implements LevelEntityGetter<Entity> {
@@ -54,10 +54,10 @@ index 9448f253d2a0b6806a4c3bae5f99d966978f41ad..fd73bbb06ccd8bf8db941fc4bb96599e
              }
              this.applyRemove(reason);
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index dcc08c3201bf17d9dfffde47e181b6d53d30fe1f..d69f36c1103baa91dae8880aef5b6d3477915a3e 100644
+index 6c499a149b83483356afdd6517c8f81cce87db6f..84789b01c930be3fda9f4028c6a40a33ecef341a 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -1989,10 +1989,10 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2001,10 +2001,10 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          this.updateEffectiveRespawnData();
  
          this.isIteratingOverLevels = true; // Paper - Throw exception on world create while being ticked
@@ -72,7 +72,7 @@ index dcc08c3201bf17d9dfffde47e181b6d53d30fe1f..d69f36c1103baa91dae8880aef5b6d34
          // main-thread only; each world's own tick still records into its thread-local profiler.
          final java.util.List<ServerLevel> parallelLevels = new java.util.ArrayList<>();
          for (ServerLevel level : this.getAllLevels()) {
-@@ -2018,7 +2018,15 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2030,7 +2030,15 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
              }
              net.minecraft.server.threading.TickRegions.postWorldTick(level);
  
@@ -90,10 +90,10 @@ index dcc08c3201bf17d9dfffde47e181b6d53d30fe1f..d69f36c1103baa91dae8880aef5b6d34
          this.isIteratingOverLevels = false; // Paper - Throw exception on world create while being ticked
  
 diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
-index 3da0149ce35c19b21668946121e12124b98afcd2..869780f046f6df61c0cb1277b7cd93f798b51181 100644
+index bd79179d8d38656ec941f4b9c0e3183996b282e0..25176a35dc72d53ffcf2cc8542d4e531bbbc8d4a 100644
 --- a/net/minecraft/server/level/ServerChunkCache.java
 +++ b/net/minecraft/server/level/ServerChunkCache.java
-@@ -178,69 +178,87 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -179,69 +179,87 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
          final int size = entityTickingChunks.size();
  
          java.util.Objects.checkFromToIndex(0, size, raw.length);
@@ -237,10 +237,10 @@ index 3da0149ce35c19b21668946121e12124b98afcd2..869780f046f6df61c0cb1277b7cd93f7
      // Paper end - chunk tick iteration optimisations
  
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index 468570fa0df2dd3c11f20f1485eb6cd7dee5728b..1b10a17b09d62423ec70044b740cf5b3a5726c12 100644
+index 2b886df679dbd7d485f0742a7ab8e2cf433e2326..4f9429f8e7352c74fa636b78e217b57b6972ae5a 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
-@@ -29,6 +29,7 @@ import java.util.UUID;
+@@ -28,6 +28,7 @@ import java.util.UUID;
  import java.util.concurrent.Executor;
  import java.util.concurrent.atomic.AtomicInteger;
  import java.util.function.BooleanSupplier;
@@ -248,7 +248,7 @@ index 468570fa0df2dd3c11f20f1485eb6cd7dee5728b..1b10a17b09d62423ec70044b740cf5b3
  import java.util.function.Function;
  import java.util.function.Predicate;
  import java.util.stream.Collectors;
-@@ -1467,18 +1468,14 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1466,18 +1467,14 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
      }
  
      // Paper start - log detailed entity tick information
@@ -270,7 +270,7 @@ index 468570fa0df2dd3c11f20f1485eb6cd7dee5728b..1b10a17b09d62423ec70044b740cf5b3
      private void tickOneEntity(final Entity entity) {
          if (entity.isRemoved() || this.tickRateManager().isEntityFrozen(entity)) {
              return;
-@@ -1491,7 +1488,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1490,7 +1487,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
              }
              entity.stopRiding();
          }
@@ -279,7 +279,7 @@ index 468570fa0df2dd3c11f20f1485eb6cd7dee5728b..1b10a17b09d62423ec70044b740cf5b3
      }
  
      // Multipart/boss entities (e.g. the Ender Dragon and its EnderDragonPart sub-entities) move and remove
-@@ -1637,9 +1634,10 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1636,9 +1633,10 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
      public void tickNonPassenger(final Entity entity) {
          // Paper start - log detailed entity tick information
          ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread(entity, "Cannot tick an entity off-main");
@@ -292,7 +292,7 @@ index 468570fa0df2dd3c11f20f1485eb6cd7dee5728b..1b10a17b09d62423ec70044b740cf5b3
              }
              // Paper end - log detailed entity tick information
          ProfilerFiller profiler = Profiler.get();
-@@ -1662,8 +1660,8 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1661,8 +1659,8 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
          }
          // Paper start - log detailed entity tick information
          } finally {

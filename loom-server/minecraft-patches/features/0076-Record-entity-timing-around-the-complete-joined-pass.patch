@@ -5,10 +5,10 @@ Subject: [PATCH] Record entity timing around the complete joined pass
 
 
 diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
-index 22021f433e89009c2a2a73b9db621ed2dd096537..83db93a69fd26e2116b33d5a4a088df1e4101a8f 100644
+index db40842335f4710f150acb094161206562f56762..2a68b1cca1c864a3100b787f0a7e39e455659901 100644
 --- a/net/minecraft/server/level/ServerLevel.java
 +++ b/net/minecraft/server/level/ServerLevel.java
-@@ -1541,6 +1541,18 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
+@@ -1540,6 +1540,18 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
      private static final boolean LOOM_DEBUG_ENTITY_BUCKETS = Boolean.getBoolean("loom.debugEntityBuckets");
  
      private void tickEntitiesInParallel() {

@@ -5,18 +5,18 @@ Subject: [PATCH] Bound emergency shutdown waits
 
 
 diff --git a/src/main/java/org/bukkit/craftbukkit/util/ServerShutdownThread.java b/src/main/java/org/bukkit/craftbukkit/util/ServerShutdownThread.java
-index def2e3c1960d41d8d72c32d36a256350ce3448f1..5fef5c0ee290326c810ca907aea8646952b31310 100644
+index b7e60551d41f5cbef27dbe0864601aba0e42e64e..53df84d016bbc9049fc2d2227d2245fdea76ce50 100644
 --- a/src/main/java/org/bukkit/craftbukkit/util/ServerShutdownThread.java
 +++ b/src/main/java/org/bukkit/craftbukkit/util/ServerShutdownThread.java
-@@ -1,9 +1,15 @@
- package org.bukkit.craftbukkit.util;
- 
- import io.papermc.paper.log.LoggerShutdown;
+@@ -3,9 +3,15 @@ package org.bukkit.craftbukkit.util;
+ import ca.spottedleaf.moonrise.common.util.TickThread;
+ import io.papermc.paper.log.CustomLogManager;
+ import io.papermc.pearl.console.log4j.ConsoleShutdown;
 +import java.util.concurrent.RejectedExecutionException;
  import net.minecraft.server.MinecraftServer;
 +import net.minecraft.server.threading.runtime.OwnerDomainExecutor;
  
- public class ServerShutdownThread extends Thread {
+ public class ServerShutdownThread extends TickThread {
 +    private static final long SHUTDOWN_GRACE_MILLIS = Math.max(
 +        1_000L,
 +        Long.getLong("loom.shutdownHook.graceMillis", 600_000L)
@@ -24,12 +24,20 @@ index def2e3c1960d41d8d72c32d36a256350ce3448f1..5fef5c0ee290326c810ca907aea86469
      private final MinecraftServer server;
  
      public ServerShutdownThread(MinecraftServer server) {
-@@ -13,24 +19,54 @@ public class ServerShutdownThread extends Thread {
+@@ -16,33 +22,55 @@ public class ServerShutdownThread extends TickThread {
      @Override
      public void run() {
          try {
 -            // Paper start - try to shutdown on main
 -            server.halt(false, false);
+-
+-            // If the server hasn't finished starting up yet, give it as much time as it needs to start up and close on its own. This is
+-            // assuming that as long as the server thread is running, it isn't deadlocked and will eventually either successfully init or fail and stop running.
+-            while (!server.hasStopped() && !server.hasStarted && server.getRunningThread().isAlive()) {
+-                Thread.sleep(100L);
+-            }
+-
+-            // Give the server at least a second to realize that it needs to stop, if it takes longer that means it could be stuck.
 -            for (int i = 1000; i > 0 && !server.hasStopped(); i -= 100) {
 -                Thread.sleep(100);
 +            // Loom - request shutdown from the lifecycle owner and wait only for a bounded grace period.
@@ -55,7 +63,8 @@ index def2e3c1960d41d8d72c32d36a256350ce3448f1..5fef5c0ee290326c810ca907aea86469
 +            Thread.currentThread().interrupt();
 +            haltStalledServer(this.server, "JVM shutdown hook was interrupted before shutdown completed");
          } finally {
-             LoggerShutdown.shutdownLogging();
+             CustomLogManager.forceReset();
+             ConsoleShutdown.shutdown();
          }
      }
 +
@@ -93,7 +102,7 @@ index def2e3c1960d41d8d72c32d36a256350ce3448f1..5fef5c0ee290326c810ca907aea86469
 +    }
  }
 diff --git a/src/main/java/org/spigotmc/WatchdogThread.java b/src/main/java/org/spigotmc/WatchdogThread.java
-index ab6c553f0f5c228e65c95538fc2deef07d9cd077..fc51d410d45a4c2010c2d27cb793e2e1aacfaa74 100644
+index d74f51a232286033308ae3ced932232f07e730f2..3aeced217d835572ec9d28061c20b80f2e2ee7a7 100644
 --- a/src/main/java/org/spigotmc/WatchdogThread.java
 +++ b/src/main/java/org/spigotmc/WatchdogThread.java
 @@ -14,6 +14,16 @@ import org.bukkit.craftbukkit.CraftServer;

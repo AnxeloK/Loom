@@ -433,10 +433,10 @@ index cea50b424187f9a6003cfc798a5e16a32e8f08f4..138397dff76ee7f66e7d27b5063a24e6
                  throw new IllegalStateException("Compatibility service cycle detected: " + graphEntry.cyclePath());
              }
 diff --git a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
-index 3bcaf9e04aca29114228650227d3526595c11d0c..06fa3d20c7f9b8606983dd2df3de1bcee7c65c64 100644
+index 03b093417020590d4a44e60dde5b04978d725957..0dfa70911102eed1188d50d2963e1a1eb6cda7b6 100644
 --- a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
 +++ b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
-@@ -2064,7 +2064,13 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -2068,7 +2068,13 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
  
      @Override
      public boolean canSee(org.bukkit.entity.Entity entity) {

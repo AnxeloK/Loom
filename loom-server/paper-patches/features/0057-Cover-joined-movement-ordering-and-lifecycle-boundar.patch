@@ -6,10 +6,10 @@ Subject: [PATCH] Cover joined movement ordering and lifecycle boundaries
 
 diff --git a/src/test/java/net/minecraft/network/PacketProcessorWorldBatchTest.java b/src/test/java/net/minecraft/network/PacketProcessorWorldBatchTest.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..1fa07a5fa5a470654761dc16249aea09940c3846
+index 0000000000000000000000000000000000000000..15f884f27709f1b0ca953fd3650726925abf3d69
 --- /dev/null
 +++ b/src/test/java/net/minecraft/network/PacketProcessorWorldBatchTest.java
-@@ -0,0 +1,402 @@
+@@ -0,0 +1,403 @@
 +package net.minecraft.network;
 +
 +import ca.spottedleaf.moonrise.common.util.TickThread;
@@ -93,16 +93,17 @@ index 0000000000000000000000000000000000000000..1fa07a5fa5a470654761dc16249aea09
 +        List<Integer> firstOrder = new ArrayList<>(), secondOrder = new ArrayList<>();
 +        f.global(() -> {
 +            PacketProcessor processor = new PacketProcessor(Thread.currentThread());
++            enqueue(processor, first, ServerboundMovePlayerPacket.class, () -> firstOrder.add(0));
 +            enqueue(processor, first, ServerboundPlayerInputPacket.class, () -> firstOrder.add(1));
 +            enqueue(processor, second, ServerboundMovePlayerPacket.class, () -> secondOrder.add(2));
 +            enqueue(processor, first, ServerboundMovePlayerPacket.class, () -> firstOrder.add(3));
 +            enqueue(processor, second, ServerboundClientTickEndPacket.class, () -> secondOrder.add(4));
 +            enqueue(processor, first, ServerboundClientTickEndPacket.class, () -> firstOrder.add(5));
 +            try (var batch = processor.beginBatch()) {
-+                assertEquals(new PacketProcessor.DrainResult(5, 2), batch.executeWorldPackets(f.server, 256));
++                assertEquals(new PacketProcessor.DrainResult(6, 2), batch.executeWorldPackets(f.server, 256));
 +            }
 +        });
-+        assertEquals(List.of(1, 3, 5), firstOrder);
++        assertEquals(List.of(0, 1, 3, 5), firstOrder);
 +        assertEquals(List.of(2, 4), secondOrder);
 +    }
 +
@@ -135,7 +136,7 @@ index 0000000000000000000000000000000000000000..1fa07a5fa5a470654761dc16249aea09
 +    void aCommandOrProtocolListenerRemainsUnderTheGlobalOwner() throws Exception {
 +        Fixture f = new Fixture();
 +        var player = f.listener(f.world());
-+        PacketListener login = mock(PacketListener.class);
++        var login = mock(net.minecraft.server.network.ServerLoginPacketListenerImpl.class);
 +        Packet<PacketListener> command = mock(Packet.class);
 +        when(login.shouldHandleMessage(command)).thenReturn(true);
 +        doAnswer(ignored -> {

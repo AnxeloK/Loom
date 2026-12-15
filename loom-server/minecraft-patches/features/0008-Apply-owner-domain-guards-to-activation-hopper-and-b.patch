@@ -6,7 +6,7 @@ Subject: [PATCH] Apply owner-domain guards to activation, hopper, and block
 
 
 diff --git a/io/papermc/paper/entity/activation/ActivationRange.java b/io/papermc/paper/entity/activation/ActivationRange.java
-index 829f7685904fd741e00403647ae76d32275c34a3..1956b02ba18a39ec5987a5e8dc1a1b970b640ec6 100644
+index b06a03d8bc7f9abf536592eadc34cb59b327951e..eac31aef8188c5e041a20ebdad61b3f833556b24 100644
 --- a/io/papermc/paper/entity/activation/ActivationRange.java
 +++ b/io/papermc/paper/entity/activation/ActivationRange.java
 @@ -1,7 +1,7 @@
@@ -18,7 +18,7 @@ index 829f7685904fd741e00403647ae76d32275c34a3..1956b02ba18a39ec5987a5e8dc1a1b97
  import net.minecraft.world.entity.Entity;
  import net.minecraft.world.entity.EntityType;
  import net.minecraft.world.entity.EntityTypes;
-@@ -46,6 +46,14 @@ public final class ActivationRange {
+@@ -45,6 +45,14 @@ public final class ActivationRange {
      private ActivationRange() {
      }
  
@@ -33,25 +33,25 @@ index 829f7685904fd741e00403647ae76d32275c34a3..1956b02ba18a39ec5987a5e8dc1a1b97
      static Activity[] VILLAGER_PANIC_IMMUNITIES = {
          Activity.HIDE,
          Activity.PRE_RAID,
-@@ -56,7 +64,7 @@ public final class ActivationRange {
+@@ -55,7 +63,7 @@ public final class ActivationRange {
      private static int checkInactiveWakeup(final Entity entity) {
          final Level world = entity.level();
-         final SpigotWorldConfig config = world.spigotConfig;
+         final io.papermc.paper.configuration.WorldConfiguration config = world.paperConfig();
 -        final long inactiveFor = MinecraftServer.currentTick - entity.activatedTick;
 +        final long inactiveFor = currentTick(entity) - entity.activatedTick;
          if (entity.activationType == ActivationType.VILLAGER) {
-             if (inactiveFor > config.wakeUpInactiveVillagersEvery && world.wakeupInactiveRemainingVillagers > 0) {
+             if (inactiveFor > config.entities.activationRange.wakeUpInactive.villagersEvery && world.wakeupInactiveRemainingVillagers > 0) {
                  world.wakeupInactiveRemainingVillagers--;
-@@ -143,7 +151,7 @@ public final class ActivationRange {
-         maxRange = Math.min((world.spigotConfig.simulationDistance << 4) - 8, maxRange);
+@@ -142,7 +150,7 @@ public final class ActivationRange {
+         maxRange = Math.min((world.paperConfig().chunks.simulationDistance.or(world.getServer().getPlayerList().getSimulationDistance()) << 4) - 8, maxRange);
  
          for (final Player player : world.players()) {
 -            player.activatedTick = MinecraftServer.currentTick;
 +            player.activatedTick = currentTick(world);
-             if (world.spigotConfig.ignoreSpectatorActivation && player.isSpectator()) {
+             if (world.paperConfig().entities.activationRange.ignoreSpectators && player.isSpectator()) {
                  continue;
              }
-@@ -176,13 +184,14 @@ public final class ActivationRange {
+@@ -175,13 +183,14 @@ public final class ActivationRange {
       * @param entity
       */
      private static void activateEntity(final Entity entity) {
@@ -69,7 +69,7 @@ index 829f7685904fd741e00403647ae76d32275c34a3..1956b02ba18a39ec5987a5e8dc1a1b97
              }
          }
      }
-@@ -203,10 +212,11 @@ public final class ActivationRange {
+@@ -202,10 +211,11 @@ public final class ActivationRange {
          if (entity.getRemainingFireTicks() > 0) {
              return 2;
          }
@@ -83,7 +83,7 @@ index 829f7685904fd741e00403647ae76d32275c34a3..1956b02ba18a39ec5987a5e8dc1a1b97
          if ((entity.activationType != ActivationType.WATER && entity.isInWater() && entity.isPushedByFluid())) {
              return 100;
          }
-@@ -303,16 +313,17 @@ public final class ActivationRange {
+@@ -302,16 +312,17 @@ public final class ActivationRange {
              return true;
          }
  
@@ -163,7 +163,7 @@ index aa5ca5ef216ea08f70629824b87d73b31c1493ce..fcbb7bf22c3cc14623046c658ecaa8c1
          Optional<Block> baseBlock = blocks.getOptional(this.baseBlock);
          if (!baseBlock.isEmpty()) {
 diff --git a/net/minecraft/world/level/block/piston/PistonMovingBlockEntity.java b/net/minecraft/world/level/block/piston/PistonMovingBlockEntity.java
-index 2126385a1fb5c89e01920f3a8cc77eb4ac78c87e..fa8d4112c4e2141356397098a1c59ba6f689d815 100644
+index bbcb91436256b73e13a7af9787e1d844e01a6cda..3af42da91cf8fe2a833f438aebb9fb9aaf0f5732 100644
 --- a/net/minecraft/world/level/block/piston/PistonMovingBlockEntity.java
 +++ b/net/minecraft/world/level/block/piston/PistonMovingBlockEntity.java
 @@ -146,8 +146,9 @@ public class PistonMovingBlockEntity extends BlockEntity {
@@ -179,10 +179,10 @@ index 2126385a1fb5c89e01920f3a8cc77eb4ac78c87e..fa8d4112c4e2141356397098a1c59ba6
                          }
  
 diff --git a/net/minecraft/world/level/block/state/BlockBehaviour.java b/net/minecraft/world/level/block/state/BlockBehaviour.java
-index bebfe5b72c1dd812c480de3311ad36ca8d96466b..53c007fdc14a6a8774366a608938e8f09b5605ec 100644
+index 6f6e734f85459915f970652e56e6f2cf98a06904..2af72a21f3d7bd7842b0159812d841a909468fd9 100644
 --- a/net/minecraft/world/level/block/state/BlockBehaviour.java
 +++ b/net/minecraft/world/level/block/state/BlockBehaviour.java
-@@ -159,7 +159,7 @@ public abstract class BlockBehaviour implements FeatureElement {
+@@ -161,7 +161,7 @@ public abstract class BlockBehaviour implements FeatureElement {
      }
  
      protected void onPlace(final BlockState state, final Level level, final BlockPos pos, final BlockState oldState, final boolean movedByPiston) {

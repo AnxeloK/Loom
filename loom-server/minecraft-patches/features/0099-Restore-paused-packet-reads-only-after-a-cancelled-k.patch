@@ -1,0 +1,78 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 23:54:07 +0200
+Subject: [PATCH] Restore paused packet reads only after a cancelled kick
+
+
+diff --git a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+index 78d903b33826b21fe449dd275fa2fb6810215989..84ca82d0a4cb6f723c6eb047af5fb8d8380cd012 100644
+--- a/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerCommonPacketListenerImpl.java
+@@ -390,14 +390,25 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+             return;
+         }
+         if (!net.minecraft.server.threading.runtime.OwnerDomainExecutor.isGlobalOwner(this.server)) {
++            if (!this.isCurrentListener()) return;
++            final boolean wasReading = this.connection.channel.config().isAutoRead();
+             this.connection.setReadOnly();
+             net.minecraft.server.threading.runtime.OwnerDomainExecutor.execute(
+                 net.minecraft.server.threading.runtime.OwnerDomainExecutor.global(this.server, "common-disconnect"),
+-                () -> ServerCommonPacketListenerImpl.this.disconnect(details)
++                () -> {
++                    if (this.isCurrentListener()) this.disconnectOnGlobal(details, wasReading);
++                }
+             );
+             return;
+         }
++        this.disconnectOnGlobal(details, false);
++    }
+ 
++    private boolean isCurrentListener() {
++        return !this.processedDisconnect && this.connection.isConnected() && this.connection.getPacketListener() == this;
++    }
++
++    private void disconnectOnGlobal(final DisconnectionDetails details, final boolean resumeReadsOnCancel) {
+         Component reason;
+         Component leaveMessage;
+         if (this instanceof ServerGamePacketListenerImpl serverGamePacketListener) {
+@@ -417,7 +428,10 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
+             }
+ 
+             if (event.isCancelled()) {
+-                // Do not kick the player
++                // Only undo the read pause made for this handoff, after the plugin decision.
++                if (resumeReadsOnCancel && player.quitReason == null && this.isCurrentListener()) {
++                    this.connection.enableAutoRead();
++                }
+                 return;
+             }
+ 
+diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+index 5f10a3b3ca8377ab44b0b8d2188e84fa9117a723..87a8b0526dcf3cbc987e83728f06f75872cd81d4 100644
+--- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
++++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
+@@ -4045,22 +4045,8 @@ public class ServerGamePacketListenerImpl
+ 
+     @Override
+     public void disconnectAsync(final net.minecraft.network.DisconnectionDetails disconnectionInfo) {
+-        if (net.minecraft.server.threading.runtime.OwnerDomainExecutor.isGlobalOwner(this.server)) {
+-            this.disconnect(disconnectionInfo);
+-            return;
+-        }
+-
+-        this.connection.setReadOnly();
+-        net.minecraft.server.threading.runtime.OwnerDomainExecutor.execute(
+-            net.minecraft.server.threading.runtime.OwnerDomainExecutor.player(this.player, "game-disconnect"),
+-            () -> {
+-                this.disconnect(disconnectionInfo);
+-                if (this.player.quitReason == null) {
+-                    // cancelled
+-                    this.connection.enableAutoRead();
+-                }
+-            }
+-        );
++        // The global owner dispatches PlayerKickEvent and owns the decision to resume reads.
++        this.disconnect(disconnectionInfo);
+     }
+ 
+     public final boolean isDisconnected() {

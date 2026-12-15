@@ -5,10 +5,10 @@ Subject: [PATCH] Expose asynchronous player data checkpoints
 
 
 diff --git a/src/main/java/org/bukkit/entity/Player.java b/src/main/java/org/bukkit/entity/Player.java
-index 58bf2db14adc8966449b5cb96c731242e2e2e091..dab57c9b8938b0fe88e8af77d30ee184de78b1c8 100644
+index 66b104bd5fc4361741f351c1c3655e25ecd5f0bc..91a8d52c0b4a34bfef0c0917d808c9096541d2e8 100644
 --- a/src/main/java/org/bukkit/entity/Player.java
 +++ b/src/main/java/org/bukkit/entity/Player.java
-@@ -547,6 +547,20 @@ public interface Player extends HumanEntity, Conversable, OfflinePlayer, PluginM
+@@ -558,6 +558,20 @@ public interface Player extends HumanEntity, Conversable, OfflinePlayer, PluginM
       */
      public void saveData();
  

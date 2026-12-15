@@ -6,10 +6,10 @@ Subject: [PATCH] Test player connection phases and concurrent packet scopes
 
 diff --git a/src/test/java/net/minecraft/network/PacketProcessorConcurrentScopeTest.java b/src/test/java/net/minecraft/network/PacketProcessorConcurrentScopeTest.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..9131cf18f0adfaf770ba249b32ed2512d29f2e2d
+index 0000000000000000000000000000000000000000..e56804aeed91b5bfcf719311949c6a0927948abf
 --- /dev/null
 +++ b/src/test/java/net/minecraft/network/PacketProcessorConcurrentScopeTest.java
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,58 @@
 +package net.minecraft.network;
 +
 +import java.util.concurrent.CountDownLatch;
@@ -27,7 +27,8 @@ index 0000000000000000000000000000000000000000..9131cf18f0adfaf770ba249b32ed2512
 +    @Test
 +    @SuppressWarnings("unchecked")
 +    void anEarlierFinishingPacketRemovesItsOwnWatchdogEntry() throws Exception {
-+        PacketListener first = mock(PacketListener.class), second = mock(PacketListener.class);
++        var first = mock(net.minecraft.network.protocol.common.ServerCommonPacketListener.class);
++        var second = mock(net.minecraft.network.protocol.common.ServerCommonPacketListener.class);
 +        Packet<PacketListener> firstPacket = mock(Packet.class), secondPacket = mock(Packet.class);
 +        when(first.shouldHandleMessage(firstPacket)).thenReturn(true);
 +        when(second.shouldHandleMessage(secondPacket)).thenReturn(true);

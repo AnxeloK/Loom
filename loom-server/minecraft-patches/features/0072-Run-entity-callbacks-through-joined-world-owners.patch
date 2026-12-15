@@ -5,10 +5,10 @@ Subject: [PATCH] Run entity callbacks through joined world owners
 
 
 diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
-index f96fbd00c1b67810f6fc41975503807b73484980..cde940ed872cda0e3350d11c879d821a3fbd6d58 100644
+index 3c42281b2c2f891c464fabd720e404ddf0824304..904817e0d0d8c00276d06afb159b912878d443aa 100644
 --- a/net/minecraft/server/MinecraftServer.java
 +++ b/net/minecraft/server/MinecraftServer.java
-@@ -2163,13 +2163,9 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+@@ -2173,13 +2173,9 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
          this.server.getScheduler().mainThreadHeartbeat(); // CraftBukkit
          // Paper start - optimise Folia entity scheduler
          net.minecraft.server.threading.runtime.ThreadedRegionsCompatibility.tickGlobalRegionScheduler();

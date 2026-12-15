@@ -5,22 +5,22 @@ Subject: [PATCH] Route sync chunk waits through compatibility bridge mode
 
 
 diff --git a/net/minecraft/server/dedicated/DedicatedServer.java b/net/minecraft/server/dedicated/DedicatedServer.java
-index 68675926ee85f738b3693a76fc29b80b80c717ed..09fbab51a7f81f10a9b8b8a4cf216e0645438361 100644
+index c5718a87ea53be98b2cae5e2d77d96067f277311..fd850daaf0158e9c4556f9fad72c3532f64bc145 100644
 --- a/net/minecraft/server/dedicated/DedicatedServer.java
 +++ b/net/minecraft/server/dedicated/DedicatedServer.java
-@@ -237,6 +237,7 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
-         // Paper start - initialize global and world-defaults configuration
-         this.paperConfigurations.initializeGlobalConfiguration(this.registryAccess());
+@@ -238,6 +238,7 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface
+         // Paper start - initialize global and world-defaults configuration; has to be before CraftServer
+         this.paperConfigurations.initializeGlobalConfiguration(this);
          this.paperConfigurations.initializeWorldDefaultsConfiguration(this.registryAccess());
 +        io.papermc.paper.configuration.LoomConfiguration.initialize(((java.io.File)this.options.valueOf("paper-settings-directory")).toPath());
          // Paper end - initialize global and world-defaults configuration
-         this.server.spark.enableEarlyIfRequested(); // Paper - spark
-         // Paper start - fix converting txt to json file; convert old users earlier after PlayerList creation but before file load/save
+         // Spigot start
+         this.setPlayerList(new DedicatedPlayerList(this, this.registries(), this.playerDataStorage));
 diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
-index 0181f94880d17b8801e1c8b987188595b912f205..cd9067b37b9061ef0df068fdbaedeec31555148c 100644
+index fdeeeeca0be884840ee071e1ac0c161518227972..e6c1c37819ab0b7b7f505e1cb7e32071852da3f7 100644
 --- a/net/minecraft/server/level/ServerChunkCache.java
 +++ b/net/minecraft/server/level/ServerChunkCache.java
-@@ -122,7 +122,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+@@ -123,7 +123,7 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
          if (!completable.isDone()) {
              ca.spottedleaf.moonrise.patches.chunk_system.scheduling.ChunkTaskScheduler.pushChunkWait(this.level, chunkX, chunkZ);
              try {

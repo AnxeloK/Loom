@@ -5,10 +5,10 @@ Subject: [PATCH] Resolve respawn decisions before transferring players
 
 
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index 833fc4ff17c02fdc2a0f80391285cbc00c970446..db30cf66daae65007f8d47d499270cffc20e9279 100644
+index 6f13a7697e14599ee284c28fc77918e284f6900a..914cda97e3e808e3848a6238c0886657360a7242 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
-@@ -1470,27 +1470,10 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1522,27 +1522,10 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          final org.bukkit.event.player.PlayerRespawnEvent.RespawnReason respawnReason
      ) {
          final BlockPos respawnBlockPosition = respawnConfig.respawnData().pos();
@@ -40,7 +40,7 @@ index 833fc4ff17c02fdc2a0f80391285cbc00c970446..db30cf66daae65007f8d47d499270cff
              if (respawnPosAngle == null) {
                  return this.findDefaultRespawnAsync(true, postTeleportTransition, respawnReason);
              }
-@@ -1503,15 +1486,13 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1555,15 +1538,13 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
                  respawnPosAngle.pitch(),
                  postTeleportTransition
              );
@@ -63,7 +63,7 @@ index 833fc4ff17c02fdc2a0f80391285cbc00c970446..db30cf66daae65007f8d47d499270cff
          });
      }
  
-@@ -1525,7 +1506,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1577,7 +1558,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
              this.server::findRespawnDimension
          ).thenCompose(respawnLevel -> {
              final LevelData.RespawnData respawnData = respawnLevel.getRespawnData();
@@ -72,7 +72,7 @@ index 833fc4ff17c02fdc2a0f80391285cbc00c970446..db30cf66daae65007f8d47d499270cff
                  final TeleportTransition transition = new TeleportTransition(
                      respawnLevel,
                      spawnPosition,
-@@ -1537,13 +1518,61 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1589,13 +1570,61 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
                      Set.of(),
                      postTeleportTransition
                  );
@@ -137,10 +137,10 @@ index 833fc4ff17c02fdc2a0f80391285cbc00c970446..db30cf66daae65007f8d47d499270cff
          final TeleportTransition teleportTransition,
          final boolean isBedSpawn,
 diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
-index c17a85b4551720e764b8046432aea72c35448605..f189cfa92c2d67a193820ec0928c34c630af9417 100644
+index c6ac91a8f37fb023991f7cd74711a0cd42fce16f..bb072d0cd1269cb16177fe4071a4a49ee2fc4ee0 100644
 --- a/net/minecraft/server/players/PlayerList.java
 +++ b/net/minecraft/server/players/PlayerList.java
-@@ -246,18 +246,22 @@ public abstract class PlayerList {
+@@ -245,18 +245,22 @@ public abstract class PlayerList {
          );
      }
  
@@ -168,7 +168,7 @@ index c17a85b4551720e764b8046432aea72c35448605..f189cfa92c2d67a193820ec0928c34c6
  
          if (sourceLevel == destinationLevel) {
              runWithRespawnRegionContext(
-@@ -266,7 +270,7 @@ public abstract class PlayerList {
+@@ -265,7 +269,7 @@ public abstract class PlayerList {
                  Math.min(sourceChunk.z() - sourceRadius, destinationChunkZ - destinationRadius),
                  Math.max(sourceChunk.x() + sourceRadius, destinationChunkX + destinationRadius),
                  Math.max(sourceChunk.z() + sourceRadius, destinationChunkZ + destinationRadius),
@@ -177,7 +177,7 @@ index c17a85b4551720e764b8046432aea72c35448605..f189cfa92c2d67a193820ec0928c34c6
              );
              return;
          }
-@@ -283,7 +287,7 @@ public abstract class PlayerList {
+@@ -282,7 +286,7 @@ public abstract class PlayerList {
                  destinationChunkZ - destinationRadius,
                  destinationChunkX + destinationRadius,
                  destinationChunkZ + destinationRadius,
@@ -186,7 +186,7 @@ index c17a85b4551720e764b8046432aea72c35448605..f189cfa92c2d67a193820ec0928c34c6
              )
          );
      }
-@@ -917,7 +921,7 @@ public abstract class PlayerList {
+@@ -916,7 +920,7 @@ public abstract class PlayerList {
                                  return;
                              }
  

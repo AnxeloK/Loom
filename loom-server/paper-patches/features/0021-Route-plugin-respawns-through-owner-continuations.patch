@@ -5,10 +5,10 @@ Subject: [PATCH] Route plugin respawns through owner continuations
 
 
 diff --git a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
-index 06fa3d20c7f9b8606983dd2df3de1bcee7c65c64..f343b3b97dd21aa78120b74a8bcbd93a21aaab2a 100644
+index 0dfa70911102eed1188d50d2963e1a1eb6cda7b6..3a05c3b7fcbd2eb98cc0d56096c53d28f5636397 100644
 --- a/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
 +++ b/src/main/java/org/bukkit/craftbukkit/entity/CraftPlayer.java
-@@ -3048,6 +3048,20 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -3052,6 +3052,20 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
          getHandle().resetAttackStrengthTicker();
      }
      // Paper end
@@ -29,13 +29,12 @@ index 06fa3d20c7f9b8606983dd2df3de1bcee7c65c64..f343b3b97dd21aa78120b74a8bcbd93a
      // Spigot start
      private final Player.Spigot spigot = new Player.Spigot() {
  
-@@ -3058,10 +3072,11 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
+@@ -3062,9 +3076,11 @@ public class CraftPlayer extends CraftHumanEntity implements Player, PluginMessa
  
          @Override
          public void respawn() {
 -            if (CraftPlayer.this.getHealth() <= 0 && CraftPlayer.this.isOnline()) {
 -                CraftPlayer.this.server.getServer().getPlayerList().respawn(CraftPlayer.this.getHandle(), false, Entity.RemovalReason.KILLED, org.bukkit.event.player.PlayerRespawnEvent.RespawnReason.PLUGIN);
--                CraftPlayer.this.getHandle().connection.restartClientLoadTimerAfterRespawn();
 -            }
 +            CraftPlayer.this.respawnAsync().whenComplete((ignored, failure) -> {
 +                if (failure != null) {
@@ -129,7 +128,7 @@ index 0000000000000000000000000000000000000000..100a1932291273b294a075d9153ab41d
 +}
 diff --git a/src/test/java/org/bukkit/craftbukkit/entity/CraftPlayerRespawnTest.java b/src/test/java/org/bukkit/craftbukkit/entity/CraftPlayerRespawnTest.java
 new file mode 100644
-index 0000000000000000000000000000000000000000..fae023546e7ab8ca10cfdcd327cb0e98da889c6f
+index 0000000000000000000000000000000000000000..ff52fd8bcbf3bb8f592878eebf89ecbac65d1e0c
 --- /dev/null
 +++ b/src/test/java/org/bukkit/craftbukkit/entity/CraftPlayerRespawnTest.java
 @@ -0,0 +1,70 @@

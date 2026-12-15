@@ -1,0 +1,450 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 23:10:58 +0200
+Subject: [PATCH] Connect custom generators to the 26.4 terrain pipeline
+
+
+diff --git a/src/main/java/org/bukkit/craftbukkit/generator/CraftChunkData.java b/src/main/java/org/bukkit/craftbukkit/generator/CraftChunkData.java
+index 3b0760a750387dda07f5c379dc5ae7f63056dad8..c108e4374daf132d6ffc89bec8d16574ddfcc8b9 100644
+--- a/src/main/java/org/bukkit/craftbukkit/generator/CraftChunkData.java
++++ b/src/main/java/org/bukkit/craftbukkit/generator/CraftChunkData.java
+@@ -8,6 +8,8 @@ import net.minecraft.world.level.block.EntityBlock;
+ import net.minecraft.world.level.block.entity.BlockEntity;
+ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.chunk.ChunkAccess;
++import net.minecraft.world.level.chunk.status.ChunkStatus;
++import net.minecraft.world.level.levelgen.Heightmap;
+ import org.bukkit.HeightMap;
+ import org.bukkit.Material;
+ import org.bukkit.World;
+@@ -186,6 +188,23 @@ public final class CraftChunkData implements ChunkGenerator.ChunkData {
+         Preconditions.checkArgument(heightMap != null, "HeightMap cannot be null");
+         Preconditions.checkArgument(x >= 0 && x <= 15 && z >= 0 && z <= 15, "Cannot get height outside of a chunks bounds, must be between 0 and 15, got x: %s, z: %s", x, z);
+ 
+-        return this.getHandle().getHeight(CraftHeightMap.toNMS(heightMap), x, z);
++        ChunkAccess chunk = this.getHandle();
++        Heightmap.Types type = CraftHeightMap.toNMS(heightMap);
++        // Before TERRAIN, ProtoChunk maintains only the two worldgen maps on writes.
++        // Priming a final map here would leave it stale for the next plugin edit.
++        if (chunk.getPersistedStatus().isBefore(ChunkStatus.TERRAIN)) {
++            return switch (type) {
++                case WORLD_SURFACE, WORLD_SURFACE_WG -> chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x, z);
++                case OCEAN_FLOOR, OCEAN_FLOOR_WG -> chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
++                case MOTION_BLOCKING, MOTION_BLOCKING_NO_LEAVES -> {
++                    int y = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x, z);
++                    while (y >= chunk.getMinY() && !type.isOpaque().test(chunk.getBlockState(x, y, z))) {
++                        y--;
++                    }
++                    yield y;
++                }
++            };
++        }
++        return chunk.getHeight(type, x, z);
+     }
+ }
+diff --git a/src/main/java/org/bukkit/craftbukkit/generator/CustomChunkGenerator.java b/src/main/java/org/bukkit/craftbukkit/generator/CustomChunkGenerator.java
+index 69910b4b60d02f948471970a6dce142a66ab2b68..ac6c65648d116e32259931854f92d6e1fcd59512 100644
+--- a/src/main/java/org/bukkit/craftbukkit/generator/CustomChunkGenerator.java
++++ b/src/main/java/org/bukkit/craftbukkit/generator/CustomChunkGenerator.java
+@@ -29,6 +29,7 @@ import net.minecraft.world.level.block.state.BlockState;
+ import net.minecraft.world.level.chunk.ChunkAccess;
+ import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
+ import net.minecraft.world.level.chunk.LevelChunkSection;
++import net.minecraft.world.level.levelgen.Heightmap;
+ import net.minecraft.world.level.levelgen.LegacyRandomSource;
+ import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
+ import net.minecraft.world.level.levelgen.NoiseColumn;
+@@ -38,6 +39,7 @@ import net.minecraft.world.level.levelgen.blending.Blender;
+ import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
+ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
+ import org.bukkit.block.Biome;
++import org.bukkit.craftbukkit.CraftHeightMap;
+ import org.bukkit.craftbukkit.block.CraftBiome;
+ import org.bukkit.craftbukkit.util.RandomSourceWrapper;
+ import org.bukkit.generator.ChunkGenerator;
+@@ -52,9 +54,8 @@ public class CustomChunkGenerator extends InternalChunkGenerator {
+     private final net.minecraft.world.level.chunk.ChunkGenerator delegate;
+     private final ChunkGenerator generator;
+     private final ServerLevel world;
+-    private final Random random = new Random();
+-    private boolean newApi;
+-    private boolean implementBaseHeight = true;
++    private volatile boolean newApi;
++    private volatile boolean implementBaseHeight = true;
+ 
+     @Deprecated
+     private class CustomBiomeGrid implements BiomeGrid {
+@@ -150,20 +151,17 @@ public class CustomChunkGenerator extends InternalChunkGenerator {
+ 
+         CraftChunkData chunkData = new CraftChunkData(this.world.getWorld(), protoChunk);
+ 
+-        random.setLargeFeatureWithSalt(INITIAL_SEED, x, z, 0);
+-        this.generator.generateSurface(this.world.getWorld(), new RandomSourceWrapper.RandomWrapper(random), x, z, chunkData);
++        try {
++            random.setLargeFeatureWithSalt(INITIAL_SEED, x, z, 0);
++            this.generator.generateSurface(this.world.getWorld(), new RandomSourceWrapper.RandomWrapper(random), x, z, chunkData);
+ 
+-        if (false && this.generator.shouldGenerateBedrock()) {
+             random = getSeededRandom();
+             random.setLargeFeatureWithSalt(INITIAL_SEED, x, z, 0);
+-            // this.delegate.buildBedrock(protoChunk, random);
++            this.generator.generateBedrock(this.world.getWorld(), new RandomSourceWrapper.RandomWrapper(random), x, z, chunkData);
++        } finally {
++            chunkData.breakLink();
+         }
+ 
+-        random = getSeededRandom();
+-        random.setLargeFeatureWithSalt(INITIAL_SEED, x, z, 0);
+-        this.generator.generateBedrock(this.world.getWorld(), new RandomSourceWrapper.RandomWrapper(random), x, z, chunkData);
+-        chunkData.breakLink();
+-
+         // return if new api is used
+         if (this.newApi) {
+             return;
+@@ -171,7 +169,7 @@ public class CustomChunkGenerator extends InternalChunkGenerator {
+ 
+         // old ChunkGenerator logic, for backwards compatibility
+         // Call the bukkit ChunkGenerator before structure generation so correct biome information is available.
+-        this.random.setSeed((long) x * 341873128712L + (long) z * 132897987541L);
++        Random legacyRandom = new Random((long) x * 341873128712L + (long) z * 132897987541L);
+ 
+         // Get default biome data for chunk
+         CustomBiomeGrid biomeGrid = new CustomBiomeGrid(protoChunk);
+@@ -179,10 +177,10 @@ public class CustomChunkGenerator extends InternalChunkGenerator {
+         ChunkData data;
+         try {
+             if (this.generator.isParallelCapable()) {
+-                data = this.generator.generateChunkData(this.world.getWorld(), this.random, x, z, biomeGrid);
++                data = this.generator.generateChunkData(this.world.getWorld(), legacyRandom, x, z, biomeGrid);
+             } else {
+                 synchronized (this) {
+-                    data = this.generator.generateChunkData(this.world.getWorld(), this.random, x, z, biomeGrid);
++                    data = this.generator.generateChunkData(this.world.getWorld(), legacyRandom, x, z, biomeGrid);
+                 }
+             }
+         } catch (UnsupportedOperationException exception) {
+@@ -218,6 +216,9 @@ public class CustomChunkGenerator extends InternalChunkGenerator {
+             protoSections[sectionIndex] = section;
+         }
+ 
++        // Legacy generators replace entire sections without going through ProtoChunk.
++        protoChunk.heightmaps.clear();
++
+         if (craftData.getTiles() != null) {
+             for (BlockPos pos : craftData.getTiles()) {
+                 int tx = pos.getX();
+@@ -254,8 +255,11 @@ public class CustomChunkGenerator extends InternalChunkGenerator {
+         CraftChunkData chunkData = new CraftChunkData(this.world.getWorld(), chunk);
+         random.setDecorationSeed(this.world.getSeed(), 0, 0);
+ 
+-        this.generator.generateCaves(this.world.getWorld(), new RandomSourceWrapper.RandomWrapper(random), x, z, chunkData);
+-        chunkData.breakLink();
++        try {
++            this.generator.generateCaves(this.world.getWorld(), new RandomSourceWrapper.RandomWrapper(random), x, z, chunkData);
++        } finally {
++            chunkData.breakLink();
++        }
+     }
+ 
+     @Override
+@@ -303,8 +307,27 @@ public class CustomChunkGenerator extends InternalChunkGenerator {
+         CraftChunkData chunkData = new CraftChunkData(this.world.getWorld(), chunk);
+         random.setLargeFeatureWithSalt(INITIAL_SEED, x, z, 0);
+ 
+-        this.generator.generateNoise(this.world.getWorld(), new RandomSourceWrapper.RandomWrapper(random), x, z, chunkData);
+-        chunkData.breakLink();
++        try {
++            this.generator.generateNoise(this.world.getWorld(), new RandomSourceWrapper.RandomWrapper(random), x, z, chunkData);
++        } finally {
++            chunkData.breakLink();
++        }
++    }
++
++    @Override
++    public int getFirstFreeHeight(int x, int z, Heightmap.Types type, LevelHeightAccessor heightAccessor, RandomState randomState) {
++        if (this.implementBaseHeight) {
++            try {
++                WorldgenRandom random = getSeededRandom();
++                random.setLargeFeatureWithSalt(INITIAL_SEED, SectionPos.blockToSectionCoord(x), SectionPos.blockToSectionCoord(z), 0);
++
++                return this.generator.getBaseHeight(this.world.getWorld(), new RandomSourceWrapper.RandomWrapper(random), x, z, CraftHeightMap.fromNMS(type));
++            } catch (UnsupportedOperationException exception) {
++                this.implementBaseHeight = false;
++            }
++        }
++
++        return this.delegate.getFirstFreeHeight(x, z, type, heightAccessor, randomState);
+     }
+ 
+     @Override
+diff --git a/src/test/java/org/bukkit/craftbukkit/generator/CustomChunkGeneratorTest.java b/src/test/java/org/bukkit/craftbukkit/generator/CustomChunkGeneratorTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..cf74b4b6e25bcd504e6952069fa4032d1ea77ebc
+--- /dev/null
++++ b/src/test/java/org/bukkit/craftbukkit/generator/CustomChunkGeneratorTest.java
+@@ -0,0 +1,265 @@
++package org.bukkit.craftbukkit.generator;
++
++import static org.junit.jupiter.api.Assertions.*;
++import static org.mockito.Mockito.*;
++
++import io.papermc.paper.configuration.WorldConfiguration;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Random;
++import java.util.Set;
++import java.util.concurrent.CompletionException;
++import net.minecraft.core.BlockPos;
++import net.minecraft.core.Holder;
++import net.minecraft.core.RegistryAccess;
++import net.minecraft.core.registries.Registries;
++import net.minecraft.server.level.ServerLevel;
++import net.minecraft.world.level.ChunkPos;
++import net.minecraft.world.level.LevelHeightAccessor;
++import net.minecraft.world.level.StructureManager;
++import net.minecraft.world.level.biome.Biome;
++import net.minecraft.world.level.biome.Biomes;
++import net.minecraft.world.level.biome.FixedBiomeSource;
++import net.minecraft.world.level.block.Blocks;
++import net.minecraft.world.level.chunk.PalettedContainerFactory;
++import net.minecraft.world.level.chunk.ProtoChunk;
++import net.minecraft.world.level.chunk.UpgradeData;
++import net.minecraft.world.level.chunk.status.ChunkStatus;
++import net.minecraft.world.level.levelgen.Heightmap;
++import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
++import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
++import net.minecraft.world.level.levelgen.RandomState;
++import net.minecraft.world.level.levelgen.WorldOptions;
++import net.minecraft.world.level.levelgen.blending.Blender;
++import net.minecraft.world.level.levelgen.structure.StructureCheck;
++import org.bukkit.HeightMap;
++import org.bukkit.Material;
++import org.bukkit.craftbukkit.CraftWorld;
++import org.bukkit.generator.ChunkGenerator;
++import org.bukkit.generator.WorldInfo;
++import org.bukkit.support.RegistryHelper;
++import org.bukkit.support.environment.VanillaFeature;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++
++@VanillaFeature
++public class CustomChunkGeneratorTest {
++    private static final long SEED = 1732L;
++    private static final int CHUNK_X = 625;
++    private static final int CHUNK_Z = 625;
++
++    private ServerLevel level;
++    private StructureManager structures;
++    private NoiseBasedChunkGenerator delegate;
++    private RandomState random;
++    private Holder<Biome> plains;
++    private ProtoChunk chunk;
++
++    private ProtoChunk newChunk() {
++        ProtoChunk result = new ProtoChunk(new ChunkPos(CHUNK_X, CHUNK_Z), UpgradeData.EMPTY, LevelHeightAccessor.create(-64, 384),
++            PalettedContainerFactory.create(RegistryHelper.registryAccess()), null);
++        result.setPersistedStatus(ChunkStatus.BIOMES);
++        return result;
++    }
++
++    @BeforeEach
++    public void setup() {
++        RegistryAccess registries = RegistryHelper.registryAccess();
++        this.plains = registries.lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.PLAINS);
++        this.delegate = new NoiseBasedChunkGenerator(new FixedBiomeSource(this.plains),
++            registries.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(NoiseGeneratorSettings.OVERWORLD));
++        this.chunk = this.newChunk();
++        this.random = RandomState.createForGenerator(registries.lookupOrThrow(Registries.NOISE), SEED, this.delegate, this.chunk);
++
++        CraftWorld world = mock(CraftWorld.class);
++        when(world.getMinHeight()).thenReturn(-64);
++        when(world.getMaxHeight()).thenReturn(320);
++        WorldConfiguration config = mock(WorldConfiguration.class);
++        config.environment = mock(WorldConfiguration.Environment.class);
++        this.level = mock(ServerLevel.class);
++        when(this.level.getWorld()).thenReturn(world);
++        when(this.level.getSeed()).thenReturn(SEED);
++        when(this.level.getMinecraftWorld()).thenReturn(this.level);
++        when(this.level.paperConfig()).thenReturn(config);
++        when(this.level.getChunk(CHUNK_X, CHUNK_Z, ChunkStatus.STRUCTURE_REFERENCES)).thenReturn(this.chunk);
++        this.structures = new StructureManager(this.level, new WorldOptions(SEED, false, false), mock(StructureCheck.class));
++    }
++
++    private void build(ChunkGenerator plugin) {
++        CustomChunkGenerator generator = new CustomChunkGenerator(this.level, this.delegate, plugin);
++        assertSame(this.chunk, generator.buildTerrain(this.chunk, Blender.empty(), this.random, this.structures, null, Set.of(this.plains)).join());
++    }
++
++    @Test
++    public void customTerrainUsesTheLiveChunkInOrderAndSkipsVanillaSampling() {
++        this.structures = mock(StructureManager.class);
++        List<String> stages = new ArrayList<>();
++        this.build(new ChunkGenerator() {
++            @Override
++            public boolean shouldGenerateNoise(WorldInfo world, Random random, int x, int z) {
++                stages.add("should-noise");
++                return false;
++            }
++
++            @Override
++            public void generateNoise(WorldInfo world, Random random, int x, int z, ChunkData data) {
++                stages.add("noise");
++                assertEquals(CHUNK_X, x);
++                assertEquals(CHUNK_Z, z);
++                assertEquals(Material.AIR, data.getType(1, -64, 1));
++                data.setBlock(1, 79, 1, Material.BARRIER);
++            }
++
++            @Override
++            public boolean shouldGenerateSurface(WorldInfo world, Random random, int x, int z) {
++                stages.add("should-surface");
++                return false;
++            }
++
++            @Override
++            public void generateSurface(WorldInfo world, Random random, int x, int z, ChunkData data) {
++                stages.add("surface");
++                assertEquals(Material.BARRIER, data.getType(1, 79, 1));
++                assertEquals(-65, data.getHeight(HeightMap.WORLD_SURFACE, 2, 2));
++                assertEquals(-65, data.getHeight(HeightMap.MOTION_BLOCKING, 2, 2));
++                data.setBlock(2, 80, 2, Material.STONE);
++                assertEquals(80, data.getHeight(HeightMap.WORLD_SURFACE, 2, 2));
++                assertEquals(80, data.getHeight(HeightMap.MOTION_BLOCKING, 2, 2));
++            }
++
++            @Override
++            public void generateBedrock(WorldInfo world, Random random, int x, int z, ChunkData data) {
++                stages.add("bedrock");
++                assertEquals(Material.STONE, data.getType(2, 80, 2));
++            }
++
++            @Override
++            public boolean shouldGenerateCaves(WorldInfo world, Random random, int x, int z) {
++                stages.add("should-caves");
++                return false;
++            }
++
++            @Override
++            public void generateCaves(WorldInfo world, Random random, int x, int z, ChunkData data) {
++                stages.add("caves");
++                data.setBlock(2, 80, 2, Material.AIR);
++                assertEquals(-65, data.getHeight(HeightMap.MOTION_BLOCKING, 2, 2));
++            }
++        });
++
++        assertEquals(List.of("should-noise", "noise", "should-surface", "surface", "bedrock", "should-caves", "caves"), stages);
++        assertTrue(this.chunk.getBlockState(new BlockPos(10001, 79, 10001)).is(Blocks.BARRIER));
++        assertEquals(-65, this.chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, 2, 2));
++        verifyNoInteractions(this.structures);
++    }
++
++    @Test
++    public void vanillaSurfaceSeesPluginNoiseAndRespectsCustomBlocks() {
++        this.build(new ChunkGenerator() {
++            @Override
++            public void generateNoise(WorldInfo world, Random random, int x, int z, ChunkData data) {
++                data.setBlock(0, -64, 0, Material.STONE);
++                data.setBlock(1, -64, 0, Material.GOLD_BLOCK);
++            }
++
++            @Override
++            public boolean shouldGenerateSurface() {
++                return true;
++            }
++
++            @Override
++            public void generateSurface(WorldInfo world, Random random, int x, int z, ChunkData data) {
++                assertEquals(Material.BEDROCK, data.getType(0, -64, 0));
++                assertEquals(Material.GOLD_BLOCK, data.getType(1, -64, 0));
++                assertEquals(Material.AIR, data.getType(2, -64, 0));
++            }
++        });
++        assertTrue(this.chunk.getBlockState(new BlockPos(10000, -64, 10000)).is(Blocks.BEDROCK));
++    }
++
++    @Test
++    public void delegatedNoiseCanBeUsedWithoutSurfaceOrCarvers() {
++        this.build(new ChunkGenerator() {
++            @Override
++            public boolean shouldGenerateNoise() {
++                return true;
++            }
++
++            @Override
++            public void generateNoise(WorldInfo world, Random random, int x, int z, ChunkData data) {
++                assertEquals(Material.STONE, data.getType(0, -64, 0));
++                data.setBlock(0, -64, 0, Material.DIAMOND_BLOCK);
++            }
++        });
++        assertTrue(this.chunk.getBlockState(new BlockPos(10000, -64, 10000)).is(Blocks.DIAMOND_BLOCK));
++        assertTrue(this.chunk.getBlockState(new BlockPos(10001, -64, 10000)).is(Blocks.STONE));
++    }
++
++    @Test
++    public void delegatingAllStagesWithNoEditsMatchesVanillaBlocks() {
++        ProtoChunk vanilla = this.newChunk();
++        this.delegate.buildTerrain(vanilla, Blender.empty(), this.random, this.structures, null, Set.of(this.plains)).join();
++        this.build(new ChunkGenerator() {
++            @Override
++            public boolean shouldGenerateNoise() {
++                return true;
++            }
++
++            @Override
++            public boolean shouldGenerateSurface() {
++                return true;
++            }
++
++            @Override
++            public boolean shouldGenerateCaves() {
++                return true;
++            }
++        });
++        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
++        for (int x = 0; x < 16; x++) {
++            for (int z = 0; z < 16; z++) {
++                for (int y = vanilla.getMinY(); y <= vanilla.getMaxY(); y++) {
++                    pos.set(vanilla.getPos().getMinBlockX() + x, y, vanilla.getPos().getMinBlockZ() + z);
++                    assertSame(vanilla.getBlockState(pos), this.chunk.getBlockState(pos), pos::toString);
++                }
++            }
++        }
++    }
++
++    @Test
++    public void failedCallbackInvalidatesChunkDataAndStopsFollowingStages() {
++        IllegalStateException failure = new IllegalStateException("noise failed");
++        List<ChunkGenerator.ChunkData> retained = new ArrayList<>();
++        CompletionException thrown = assertThrows(CompletionException.class, () -> this.build(new ChunkGenerator() {
++            @Override
++            public void generateNoise(WorldInfo world, Random random, int x, int z, ChunkData data) {
++                retained.add(data);
++                throw failure;
++            }
++
++            @Override
++            public void generateSurface(WorldInfo world, Random random, int x, int z, ChunkData data) {
++                fail("surface ran after a failed noise callback");
++            }
++        }));
++        assertSame(failure, thrown.getCause());
++        assertThrows(IllegalStateException.class, () -> retained.getFirst().getType(1, 79, 1));
++    }
++
++    @Test
++    public void pluginBaseHeightAndVanillaFallbackUseThePreviousFirstFreeConvention() {
++        CustomChunkGenerator generator = new CustomChunkGenerator(this.level, this.delegate, new ChunkGenerator() {
++            @Override
++            public int getBaseHeight(WorldInfo world, Random random, int x, int z, HeightMap type) {
++                assertEquals(HeightMap.WORLD_SURFACE_WG, type);
++                return 80;
++            }
++        });
++        Heightmap.Types type = Heightmap.Types.WORLD_SURFACE_WG;
++        assertEquals(80, generator.getFirstFreeHeight(10001, 10001, type, this.chunk, this.random));
++        assertEquals(79, generator.getFirstOccupiedHeight(10001, 10001, type, this.chunk, this.random));
++        CustomChunkGenerator fallback = new CustomChunkGenerator(this.level, this.delegate, new ChunkGenerator() {});
++        assertEquals(this.delegate.getFirstFreeHeight(10001, 10001, type, this.chunk, this.random),
++            fallback.getFirstFreeHeight(10001, 10001, type, this.chunk, this.random));
++    }
++}

@@ -1,0 +1,214 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 23:48:22 +0200
+Subject: [PATCH] Check teleport decisions on bounded region owners
+
+
+diff --git a/src/main/java/io/papermc/paper/plugin/manager/PaperEventManager.java b/src/main/java/io/papermc/paper/plugin/manager/PaperEventManager.java
+index 439af3c09fabe16c578dd052f80a39f1a38a2677..f46ca13a2c65797420ac3bde179766a76eac1e2e 100644
+--- a/src/main/java/io/papermc/paper/plugin/manager/PaperEventManager.java
++++ b/src/main/java/io/papermc/paper/plugin/manager/PaperEventManager.java
+@@ -61,6 +61,8 @@ class PaperEventManager {
+             || event instanceof org.bukkit.event.entity.EntityShootBowEvent
+             || event instanceof com.destroystokyo.paper.event.entity.EntityPathfindEvent
+             || event instanceof org.bukkit.event.player.PlayerRespawnEvent
++            || event instanceof org.bukkit.event.player.PlayerTeleportEvent
++            || event instanceof org.bukkit.event.entity.EntityTeleportEvent
+             || event instanceof org.bukkit.event.entity.ExplosionPrimeEvent
+             || event instanceof org.bukkit.event.entity.EntityExplodeEvent
+             || event instanceof org.bukkit.event.block.BlockExplodeEvent
+diff --git a/src/test/java/io/papermc/paper/plugin/manager/BoundedEventTestSupport.java b/src/test/java/io/papermc/paper/plugin/manager/BoundedEventTestSupport.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..7744b65e6bdbd36831dc0ecc58115b1dbde2954f
+--- /dev/null
++++ b/src/test/java/io/papermc/paper/plugin/manager/BoundedEventTestSupport.java
+@@ -0,0 +1,71 @@
++package io.papermc.paper.plugin.manager;
++
++import java.util.concurrent.atomic.AtomicInteger;
++import java.util.function.Consumer;
++import java.util.logging.Logger;
++import net.minecraft.server.MinecraftServer;
++import net.minecraft.server.level.ServerLevel;
++import net.minecraft.server.threading.RegionTickStaging;
++import net.minecraft.server.threading.runtime.OwnerDomainExecutor;
++import org.bukkit.Bukkit;
++import org.bukkit.Server;
++import org.bukkit.event.Event;
++import org.bukkit.event.EventPriority;
++import org.bukkit.event.Listener;
++import org.bukkit.plugin.Plugin;
++import org.bukkit.plugin.PluginDescriptionFile;
++import org.bukkit.plugin.PluginManager;
++import org.bukkit.plugin.RegisteredListener;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.mockito.Mockito.any;
++import static org.mockito.Mockito.mock;
++import static org.mockito.Mockito.mockStatic;
++import static org.mockito.Mockito.verifyNoInteractions;
++import static org.mockito.Mockito.when;
++
++final class BoundedEventTestSupport {
++    private BoundedEventTestSupport() {
++    }
++
++    static void dispatch(final Event event, final boolean staging, final Consumer<Event> callback) {
++        final Server server = mock(Server.class);
++        final Logger logger = Logger.getLogger("DecisionTest");
++        when(server.isPrimaryThread()).thenReturn(true);
++        when(server.getLogger()).thenReturn(logger);
++        final PaperEventManager manager = new PaperEventManager(server);
++        final Plugin plugin = mock(Plugin.class);
++        when(plugin.getPluginMeta()).thenReturn(new PluginDescriptionFile("DecisionTest", "1.0", "example.DecisionTest"));
++        when(plugin.getName()).thenReturn("DecisionTest");
++        when(plugin.getLogger()).thenReturn(logger);
++        when(plugin.isEnabled()).thenReturn(true);
++        final AtomicInteger calls = new AtomicInteger();
++        final RegisteredListener listener = new RegisteredListener(new Listener() { }, (ignored, delivered) -> {
++            calls.incrementAndGet();
++            callback.accept(delivered);
++        }, EventPriority.NORMAL, plugin, false);
++        final ServerLevel level = mock(ServerLevel.class);
++        final MinecraftServer runtime = mock(MinecraftServer.class);
++        when(runtime.enqueueGlobalOwnerTask(any(Runnable.class))).thenReturn(true);
++        when(level.getServer()).thenReturn(runtime);
++        final RegionTickStaging.Session session = RegionTickStaging.newSession();
++        event.getHandlers().register(listener);
++        try (var owner = OwnerDomainExecutor.enterRegion(level, 0, 0, 0, 0, "decision-test")) {
++            if (staging) {
++                RegionTickStaging.begin(session);
++            }
++            manager.callEvent(event);
++            assertEquals(1, calls.get(), event.getEventName() + " must finish before callEvent returns");
++        } finally {
++            RegionTickStaging.end();
++            event.getHandlers().unregister(listener);
++        }
++        final PluginManager replay = mock(PluginManager.class);
++        try (var bukkit = mockStatic(Bukkit.class)) {
++            bukkit.when(Bukkit::getPluginManager).thenReturn(replay);
++            RegionTickStaging.applyAndClear(session, null);
++        }
++        verifyNoInteractions(replay);
++        assertEquals(1, calls.get(), "Decision must not replay");
++    }
++}
+diff --git a/src/test/java/io/papermc/paper/plugin/manager/PathfindingDecisionTest.java b/src/test/java/io/papermc/paper/plugin/manager/PathfindingDecisionTest.java
+index 87d595aa4826c1cc8419866a212a91fe17a015cc..8e0c117dc8ae58f9653d8eb19bd7cf5295705e1f 100644
+--- a/src/test/java/io/papermc/paper/plugin/manager/PathfindingDecisionTest.java
++++ b/src/test/java/io/papermc/paper/plugin/manager/PathfindingDecisionTest.java
+@@ -1,24 +1,13 @@
+ package io.papermc.paper.plugin.manager;
+ 
+-import io.papermc.paper.plugin.configuration.PluginMeta;
+-import java.util.List;
+-import java.util.concurrent.atomic.AtomicInteger;
+-import java.util.logging.Logger;
+-import net.minecraft.server.MinecraftServer;
+-import net.minecraft.server.level.ServerLevel;
+-import net.minecraft.server.threading.RegionTickStaging;
+-import net.minecraft.server.threading.runtime.OwnerDomainExecutor;
+-import org.bukkit.Server;
+-import org.bukkit.entity.*;
+-import org.bukkit.event.*;
+-import org.bukkit.plugin.Plugin;
+-import org.bukkit.plugin.RegisteredListener;
+-import org.bukkit.support.environment.Normal;
+-import org.junit.jupiter.api.Test;
+ import com.destroystokyo.paper.event.entity.EntityPathfindEvent;
+ import org.bukkit.Location;
+-import static org.junit.jupiter.api.Assertions.*;
+-import static org.mockito.Mockito.*;
++import org.bukkit.entity.Zombie;
++import org.bukkit.support.environment.Normal;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertTrue;
++import static org.mockito.Mockito.mock;
+ 
+ @Normal
+ class PathfindingDecisionTest {
+@@ -30,41 +19,7 @@ class PathfindingDecisionTest {
+     }
+     private static void verifyCancellation(boolean staging) {
+         EntityPathfindEvent event=new EntityPathfindEvent(mock(Zombie.class),new Location(null,4,64,4),null);
+-        dispatch(event,staging,value->((EntityPathfindEvent)value).setCancelled(true));
++        BoundedEventTestSupport.dispatch(event, staging, value -> ((EntityPathfindEvent) value).setCancelled(true));
+         assertTrue(event.isCancelled());
+     }
+-    private static void dispatch(Event event,boolean staging,java.util.function.Consumer<Event> callback) {
+-        Server server=mock(Server.class);when(server.isPrimaryThread()).thenReturn(true);
+-        when(server.getLogger()).thenReturn(Logger.getLogger("PathfindingDecisionTest"));
+-        PaperEventManager manager=new PaperEventManager(server);
+-        PluginMeta meta=mock(PluginMeta.class);when(meta.getName()).thenReturn("PathProtection");
+-        when(meta.getMainClass()).thenReturn("example.PathProtection");when(meta.getVersion()).thenReturn("1.0");
+-        when(meta.getPluginDependencies()).thenReturn(List.of());when(meta.getPluginSoftDependencies()).thenReturn(List.of());
+-        Plugin plugin=mock(Plugin.class);when(plugin.getPluginMeta()).thenReturn(meta);
+-        when(plugin.getName()).thenReturn("PathProtection");when(plugin.getLogger()).thenReturn(Logger.getLogger("PathfindingDecisionTest"));
+-        when(plugin.isEnabled()).thenReturn(true);
+-        AtomicInteger calls=new AtomicInteger();
+-        RegisteredListener listener=new RegisteredListener(new Listener(){},(ignored,value)->{
+-            calls.incrementAndGet();callback.accept(value);
+-        },EventPriority.NORMAL,plugin,false);
+-        event.getHandlers().register(listener);
+-        ServerLevel level=mock(ServerLevel.class);MinecraftServer runtime=mock(MinecraftServer.class);
+-        when(runtime.enqueueGlobalOwnerTask(any(Runnable.class))).thenReturn(true);
+-        doReturn(runtime).when(level).getServer();
+-        RegionTickStaging.Session session=RegionTickStaging.newSession();
+-        try(var owner=OwnerDomainExecutor.enterRegion(level,0,0,0,0,"pathfinding-decision")) {
+-            if(staging)RegionTickStaging.begin(session);
+-            manager.callEvent(event);
+-            assertEquals(1,calls.get(),event.getEventName()+" must finish before callEvent returns");
+-        } finally {
+-            RegionTickStaging.end();event.getHandlers().unregister(listener);
+-        }
+-        var replay=mock(org.bukkit.plugin.PluginManager.class);
+-        try(var bukkit=mockStatic(org.bukkit.Bukkit.class)) {
+-            bukkit.when(org.bukkit.Bukkit::getPluginManager).thenReturn(replay);
+-            RegionTickStaging.applyAndClear(session,null);
+-        }
+-        verifyNoInteractions(replay);
+-        assertEquals(1,calls.get(),"Decision must not replay");
+-    }
+ }
+diff --git a/src/test/java/io/papermc/paper/plugin/manager/TeleportDecisionTest.java b/src/test/java/io/papermc/paper/plugin/manager/TeleportDecisionTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..d73d4ecc7274c39897a35adb9a38e86bd123378e
+--- /dev/null
++++ b/src/test/java/io/papermc/paper/plugin/manager/TeleportDecisionTest.java
+@@ -0,0 +1,34 @@
++package io.papermc.paper.plugin.manager;
++
++import java.util.List;
++import org.bukkit.Location;
++import org.bukkit.World;
++import org.bukkit.entity.Player;
++import org.bukkit.entity.Zombie;
++import org.bukkit.event.entity.EntityTeleportEvent;
++import org.bukkit.event.player.PlayerTeleportEvent;
++import org.bukkit.support.environment.Normal;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++import static org.mockito.Mockito.mock;
++
++@Normal
++class TeleportDecisionTest {
++    @Test
++    void listenersCanRedirectOrVetoBeforeTheTeleportStarts() {
++        final World world = mock(World.class);
++        final Location start = new Location(world, 0, 70, 0);
++        final Location requested = new Location(world, 1600, 60, 1600);
++        final Location redirect = new Location(world, -1000, 80, 450);
++        for (final boolean staging : List.of(false, true)) {
++            final PlayerTeleportEvent player = new PlayerTeleportEvent(mock(Player.class), start, requested);
++            BoundedEventTestSupport.dispatch(player, staging, event -> ((PlayerTeleportEvent) event).setTo(redirect));
++            assertEquals(redirect, player.getTo());
++            final EntityTeleportEvent entity = new EntityTeleportEvent(mock(Zombie.class), start, requested);
++            BoundedEventTestSupport.dispatch(entity, staging, event -> ((EntityTeleportEvent) event).setCancelled(true));
++            assertTrue(entity.isCancelled());
++        }
++    }
++}

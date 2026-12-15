@@ -1,0 +1,301 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 23:14:42 +0200
+Subject: [PATCH] Honor Bukkit generator stages in the combined terrain builder
+
+
+diff --git a/net/minecraft/world/level/levelgen/BukkitTerrain.java b/net/minecraft/world/level/levelgen/BukkitTerrain.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..61e2a6ab050f1fc21d09ddb067cfce8ba8126e47
+--- /dev/null
++++ b/net/minecraft/world/level/levelgen/BukkitTerrain.java
+@@ -0,0 +1,105 @@
++package net.minecraft.world.level.levelgen;
++
++import java.util.Arrays;
++import java.util.function.Supplier;
++import net.minecraft.core.BlockPos;
++import net.minecraft.world.level.block.Blocks;
++import net.minecraft.world.level.block.state.BlockState;
++import net.minecraft.world.level.chunk.ChunkAccess;
++import net.minecraft.world.level.levelgen.densityfunction.DensityVolume;
++import org.jspecify.annotations.Nullable;
++
++/**
++ * Keeps the Bukkit noise, surface and caves boundaries on generators that use the
++ * combined terrain pass. A fully custom generator never needs a density buffer.
++ */
++final class BukkitTerrain implements AutoCloseable {
++    private final Supplier<NoiseChunk> factory;
++    private @Nullable NoiseChunk noise;
++
++    BukkitTerrain(final Supplier<NoiseChunk> factory) {
++        this.factory = factory;
++    }
++
++    NoiseChunk noise() {
++        if (this.noise == null) {
++            this.noise = this.factory.get();
++        }
++        return this.noise;
++    }
++
++    @Override
++    public void close() {
++        if (this.noise != null) {
++            this.noise.close();
++        }
++    }
++
++    // The 26.4 density pass represents raw solid terrain with a sentinel. Bukkit
++    // needs a real block before the surface rules run, including if they are disabled.
++    static BlockState baseBlock(final NoiseBasedChunkGenerator generator) {
++        if (generator.stable(NoiseGeneratorSettings.NETHER)) {
++            return Blocks.NETHERRACK.defaultBlockState();
++        }
++        return generator.stable(NoiseGeneratorSettings.END) ? Blocks.END_STONE.defaultBlockState() : Blocks.STONE.defaultBlockState();
++    }
++
++    void fillNoise(final ChunkAccess chunk, final BlockState baseBlock) {
++        NoiseChunk noise = this.noise();
++        DensityVolume volume = noise.volume();
++        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
++        for (int x = 0; x < volume.sizeX(); x++) {
++            for (int z = 0; z < volume.sizeZ(); z++) {
++                NoiseColumn column = noise.prepareColumn(x, z);
++                pos.set(volume.blockX(x), 0, volume.blockZ(z));
++                for (int y = column.topIndexY(); y >= 0; y--) {
++                    BlockState state = column.getBlockForIndex(y);
++                    if (state != NoiseColumn.AIR) {
++                        chunk.setBlockState(pos.setY(column.blockY(y)), state == NoiseColumn.SOLID ? baseBlock : state);
++                        if (column.scheduleFluidUpdateForIndex(y)) {
++                            chunk.markPosForPostProcessing(pos);
++                        }
++                    }
++                }
++            }
++        }
++    }
++
++    // Snapshot heights before writing any columns so gradients are independent of
++    // iteration order. Re-read the actual blocks, including the last callback's edits.
++    static final class Columns {
++        private final NoiseColumn column;
++        private final int[] heights = new int[16 * 16];
++        final BlockState baseBlock;
++
++        Columns(final ChunkAccess chunk, final DensityVolume volume, final BlockState baseBlock) {
++            this.baseBlock = baseBlock;
++            this.column = new NoiseColumn(volume.minBlockY(), volume.sizeY());
++            for (int z = 0; z < 16; z++) {
++                for (int x = 0; x < 16; x++) {
++                    this.heights[x + z * 16] = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x, z);
++                }
++            }
++        }
++
++        NoiseColumn read(final ChunkAccess chunk, final int x, final int z) {
++            NoiseColumn column = this.column;
++            Arrays.fill(column.blocks, NoiseColumn.AIR);
++            column.topIndexY = -1;
++            column.surfaceGradientX = this.heights[Math.min(x + 1, 15) + z * 16] - this.heights[Math.max(x - 1, 0) + z * 16];
++            column.surfaceGradientZ = this.heights[x + Math.min(z + 1, 15) * 16] - this.heights[x + Math.max(z - 1, 0) * 16];
++            int top = Math.min(this.heights[x + z * 16], column.maxBlockY());
++            for (int y = top; y >= column.minBlockY(); y--) {
++                BlockState state = chunk.getBlockState(x, y, z);
++                if (!state.isAir()) {
++                    if (state.getFluidState().isEmpty()) {
++                        column.setSolid(y);
++                    } else {
++                        column.setFluid(y, state);
++                    }
++                }
++            }
++            return column;
++        }
++    }
++}
+diff --git a/net/minecraft/world/level/levelgen/ChunkTerrainBuilder.java b/net/minecraft/world/level/levelgen/ChunkTerrainBuilder.java
+index 7e019ed9434322fe278b57e375f6bfbfd2a1106e..7d0b363b54f408cf3e880cefd1ae8d47f8a3b588 100644
+--- a/net/minecraft/world/level/levelgen/ChunkTerrainBuilder.java
++++ b/net/minecraft/world/level/levelgen/ChunkTerrainBuilder.java
+@@ -59,6 +59,14 @@ public class ChunkTerrainBuilder {
+     }
+ 
+     public void fillChunk(final ChunkAccess chunk, final NoiseChunk noiseChunk, final @Nullable CarvingMask carvingMask) {
++        this.fillChunk(chunk, noiseChunk, carvingMask, null);
++    }
++
++    // Loom - custom generators receive the result of each delegated stage separately.
++    void fillChunk(
++        final ChunkAccess chunk, final NoiseChunk noiseChunk, final @Nullable CarvingMask carvingMask,
++        final BukkitTerrain.@Nullable Columns existing
++    ) {
+         DensityVolume volume = noiseChunk.volume();
+ 
+         for (LevelChunkSection section : chunk.getSections()) {
+@@ -71,7 +79,11 @@ public class ChunkTerrainBuilder {
+ 
+                 for (int z = 0; z < volume.sizeZ(); z++) {
+                     int blockZ = volume.blockZ(z);
+-                    NoiseColumn column = noiseChunk.prepareColumn(x, z);
++                    if (existing != null && carvingMask != null) {
++                        this.fillColumn(chunk, existing.read(chunk, x, z), blockX, blockZ, carvingMask.getColumn(x, z), noiseChunk.aquifer(), existing);
++                        continue;
++                    }
++                    NoiseColumn column = existing == null ? noiseChunk.prepareColumn(x, z) : existing.read(chunk, x, z);
+                     int initialHeight = column.topBlockY() + 1;
+                     Holder<Biome> surfaceBiome = chunk.getBiome(blockX, initialHeight, blockZ);
+                     if (surfaceBiome.is(Biomes.ERODED_BADLANDS)) {
+@@ -79,7 +91,7 @@ public class ChunkTerrainBuilder {
+                     }
+ 
+                     CarvingMask.Column carvingColumn = carvingMask != null ? carvingMask.getColumn(x, z) : null;
+-                    this.fillColumn(chunk, column, blockX, blockZ, carvingColumn, noiseChunk.aquifer());
++                    this.fillColumn(chunk, column, blockX, blockZ, carvingColumn, noiseChunk.aquifer(), existing);
+                     if (surfaceBiome.is(Biomes.FROZEN_OCEAN) || surfaceBiome.is(Biomes.DEEP_FROZEN_OCEAN)) {
+                         BlockColumn blockColumn = this.createBlockColumn(chunk, blockX, blockZ, carvingColumn);
+                         this.surfaceExtensions
+@@ -136,6 +148,14 @@ public class ChunkTerrainBuilder {
+         final CarvingMask.@Nullable Column carvingColumn,
+         final Aquifer aquifer
+     ) {
++        this.fillColumn(chunk, column, blockX, blockZ, carvingColumn, aquifer, null);
++    }
++
++    private void fillColumn(
++        final ChunkAccess chunk, final NoiseColumn column, final int blockX, final int blockZ,
++        final CarvingMask.@Nullable Column carvingColumn, final Aquifer aquifer, final BukkitTerrain.@Nullable Columns existing
++    ) {
++        boolean carveOnly = existing != null && carvingColumn != null;
+         BlockPos.MutableBlockPos mutablePos = this.mutablePos.setX(blockX).setZ(blockZ);
+         int localX = SectionPos.sectionRelative(blockX);
+         int localZ = SectionPos.sectionRelative(blockZ);
+@@ -163,7 +183,7 @@ public class ChunkTerrainBuilder {
+                     fluidHeight = blockY + 1;
+                 }
+ 
+-                if (inReplaceableRange) {
++                if (inReplaceableRange && existing == null) {
+                     setBlock(chunk, localX, blockY, localZ, noiseBlock);
+                     if (column.scheduleFluidUpdateForIndex(y)) {
+                         chunk.markPosForPostProcessing(mutablePos);
+@@ -178,12 +198,25 @@ public class ChunkTerrainBuilder {
+ 
+                 solidAboveDepth++;
+                 if (inReplaceableRange) {
++                    // Loom start - never replay the surface over a plugin's edits.
++                    if (carveOnly && !carved && !carvedTopBlock) {
++                        continue;
++                    }
++                    BlockState current = existing == null ? null : chunk.getBlockState(mutablePos);
++                    if (existing != null && (current.hasBlockEntity() || !carveOnly && !current.isAir() && current != existing.baseBlock)) {
++                        carvedTopBlock = false;
++                        continue;
++                    }
+                     int solidBelowDepth = y - nextCeilingY + 1;
+                     this.ruleContext.updateY(solidAboveDepth, solidBelowDepth, fluidHeight, blockY);
+-                    BlockState block = this.ruleEvaluator.tryApply(blockX, blockY, blockZ);
++                    BlockState block = carveOnly ? current : this.ruleEvaluator.tryApply(blockX, blockY, blockZ);
++                    // Loom end - never replay the surface over a plugin's edits.
+                     if (carved && (block == null || !block.is(BlockTags.UNCARVABLE))) {
+                         BlockState aquiferBlock = aquifer.computeSubstance(blockX, blockY, blockZ, 0.0);
+                         if (aquiferBlock == NoiseColumn.AIR) {
++                            if (carveOnly) {
++                                setBlock(chunk, localX, blockY, localZ, NoiseColumn.AIR);
++                            }
+                             carvedTopBlock |= solidAboveDepth == 1;
+                             continue;
+                         }
+@@ -207,7 +240,9 @@ public class ChunkTerrainBuilder {
+                         carvedTopBlock = false;
+                     }
+ 
+-                    if (block != null) {
++                    if (existing != null && block == null) {
++                        setBlock(chunk, localX, blockY, localZ, NoiseColumn.AIR);
++                    } else if (block != null && block != current) {
+                         setBlock(chunk, localX, blockY, localZ, block);
+                         if (!block.getFluidState().isEmpty()) {
+                             chunk.markPosForPostProcessing(mutablePos);
+diff --git a/net/minecraft/world/level/levelgen/NoiseBasedChunkGenerator.java b/net/minecraft/world/level/levelgen/NoiseBasedChunkGenerator.java
+index 206e9b454b504988e1457995a8753e4cbf3e1f75..cc6034ce5ef3de8fffceaca26b7d4f1ca4649f8a 100644
+--- a/net/minecraft/world/level/levelgen/NoiseBasedChunkGenerator.java
++++ b/net/minecraft/world/level/levelgen/NoiseBasedChunkGenerator.java
+@@ -257,6 +257,12 @@ public final class NoiseBasedChunkGenerator extends ChunkGenerator {
+                 return chunk;
+             }, io.papermc.paper.FeatureHooks.getWorldgenExecutor());
+         }
++        if (customGenerator != null) {
++            return CompletableFuture.supplyAsync(
++                () -> this.buildCustomTerrain(chunk, blender, randomState, structureManager, carverBiomeRegion, possibleBiomes, noiseSettings, customGenerator),
++                io.papermc.paper.FeatureHooks.getWorldgenExecutor()
++            );
++        }
+         // Paper end - Bukkit chunk generator callbacks
+         return noiseSettings.height() > 0 && !SharedConstants.debugVoidTerrain(chunk.getPos())
+             ? CompletableFuture.supplyAsync(
+@@ -266,6 +272,63 @@ public final class NoiseBasedChunkGenerator extends ChunkGenerator {
+             : CompletableFuture.completedFuture(chunk);
+     }
+ 
++    // Loom start - restore Bukkit generation stages around the combined terrain pass
++    private ChunkAccess buildCustomTerrain(
++        final ChunkAccess chunk,
++        final Blender blender,
++        final RandomState randomState,
++        final StructureManager structureManager,
++        final @Nullable WorldGenRegion carverBiomeRegion,
++        final Set<Holder<Biome>> possibleBiomes,
++        final NoiseSettings noiseSettings,
++        final org.bukkit.craftbukkit.generator.CustomChunkGenerator generator
++    ) {
++        DensityVolume volume = chunkVolume(chunk, noiseSettings);
++        try (BukkitTerrain terrain = new BukkitTerrain(() ->
++            this.createNoiseChunk(randomState, volume, chunkSamplerFields(chunk, blender, structureManager, volume))
++        )) {
++            if (generator.shouldGenerateNoise(chunk)) {
++                terrain.fillNoise(chunk, BukkitTerrain.baseBlock(this));
++            }
++            generator.fillFromNoise(chunk);
++
++            if (generator.shouldGenerateSurface(chunk) && !SharedConstants.DEBUG_DISABLE_SURFACE) {
++                this.applyCustomTerrainStage(chunk, randomState, structureManager, possibleBiomes, terrain.noise(), null);
++            }
++            generator.buildSurface(chunk);
++
++            if (generator.shouldGenerateCaves(chunk)) {
++                NoiseChunk noise = terrain.noise();
++                Climate.Sampler sampler = this.settings.value().noiseRouter().createClimateSampler(noise.cachingSamplers());
++                CarvingMask mask = this.generateCarvingMask(
++                    chunk, blender, randomState, carverBiomeRegion, this.biomeSource.createResolver(sampler),
++                    chunk.getHeightAccessorForGeneration(), randomState.verticalAnchors()
++                );
++                if (mask != null) {
++                    this.applyCustomTerrainStage(chunk, randomState, structureManager, possibleBiomes, noise, mask);
++                }
++            }
++            generator.applyCarvers(chunk);
++            return chunk;
++        }
++    }
++
++    private void applyCustomTerrainStage(
++        final ChunkAccess chunk, final RandomState randomState, final StructureManager structureManager,
++        final Set<Holder<Biome>> possibleBiomes, final NoiseChunk noise, final @Nullable CarvingMask mask
++    ) {
++        BukkitTerrain.Columns columns = new BukkitTerrain.Columns(chunk, noise.volume(), BukkitTerrain.baseBlock(this));
++        ChunkTerrainBuilder builder = new ChunkTerrainBuilder(
++            randomState, noise.cachingSamplers(), noise.volume(), this.settings.value().materialRule().value(),
++            chunk, possibleBiomes, structureManager.level.getMinecraftWorld()
++        );
++        builder.fillChunk(chunk, noise, mask, columns);
++        // Direct section writes bypass ProtoChunk's heightmap updates. Let any
++        // subsequent plugin height queries prime the maps from the finished pass.
++        chunk.heightmaps.clear();
++    }
++    // Loom end - restore Bukkit generation stages around the combined terrain pass
++
+     private ChunkAccess buildTerrain(
+         final ChunkAccess chunk,
+         final Blender blender,

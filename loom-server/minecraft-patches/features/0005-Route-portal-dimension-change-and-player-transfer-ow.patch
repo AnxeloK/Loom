@@ -6,12 +6,12 @@ Subject: [PATCH] Route portal, dimension change, and player transfer ownership
 
 
 diff --git a/net/minecraft/server/level/PlayerSpawnFinder.java b/net/minecraft/server/level/PlayerSpawnFinder.java
-index 3509df9dd423b38d1ca3e4a420d1352ae95d3551..11fd1e15c91683c980c0cad3a27750673db0736d 100644
+index 9237693eee9d028727a222ebb4a5be7eb5e895ef..d9317f04d1755e5f36b26d9416b1e977db7b0db0 100644
 --- a/net/minecraft/server/level/PlayerSpawnFinder.java
 +++ b/net/minecraft/server/level/PlayerSpawnFinder.java
-@@ -49,7 +49,14 @@ public class PlayerSpawnFinder {
+@@ -57,7 +57,14 @@ public class PlayerSpawnFinder {
+         }
  
-     public static CompletableFuture<Vec3> findSpawn(final ServerLevel level, final BlockPos spawnSuggestion) {
          if (level.serverLevelData.getGameType() == GameType.ADVENTURE) { // CraftBukkit
 -            return CompletableFuture.completedFuture(fixupSpawnHeight(level, spawnSuggestion));
 +            PlayerSpawnFinder finder = new PlayerSpawnFinder(level, spawnSuggestion, 0);
@@ -25,7 +25,7 @@ index 3509df9dd423b38d1ca3e4a420d1352ae95d3551..11fd1e15c91683c980c0cad3a2775067
          }
  
          int radius = Math.max(0, level.getGameRules().get(GameRules.RESPAWN_RADIUS));
-@@ -115,33 +122,33 @@ public class PlayerSpawnFinder {
+@@ -132,33 +139,33 @@ public class PlayerSpawnFinder {
          if (!this.finishedFuture.isDone()) {
              int chunkX = SectionPos.blockToSectionCoord(candidateX);
              int chunkZ = SectionPos.blockToSectionCoord(candidateZ);
@@ -86,10 +86,10 @@ index 3509df9dd423b38d1ca3e4a420d1352ae95d3551..11fd1e15c91683c980c0cad3a2775067
      }
  
 diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
-index 23b3a82ab3e1c6abc85000d9285470cb12300a6b..77ad8a568db9fd471c1fcfd007ca723889c9b640 100644
+index c3df9c6b600db33357f6c8da2fcdc56a34c9f7d3..cc08635edcdacca4d65e28777177231685ca7ef4 100644
 --- a/net/minecraft/server/level/ServerPlayer.java
 +++ b/net/minecraft/server/level/ServerPlayer.java
-@@ -94,6 +94,7 @@ import net.minecraft.server.PlayerAdvancements;
+@@ -95,6 +95,7 @@ import net.minecraft.server.PlayerAdvancements;
  import net.minecraft.server.dedicated.DedicatedServer;
  import net.minecraft.server.dialog.Dialog;
  import net.minecraft.server.network.ServerGamePacketListenerImpl;
@@ -97,7 +97,7 @@ index 23b3a82ab3e1c6abc85000d9285470cb12300a6b..77ad8a568db9fd471c1fcfd007ca7238
  import net.minecraft.server.network.TextFilter;
  import net.minecraft.server.permissions.PermissionSet;
  import net.minecraft.server.permissions.Permissions;
-@@ -212,7 +213,7 @@ import org.slf4j.Logger;
+@@ -216,7 +217,7 @@ import org.slf4j.Logger;
  
  public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patches.chunk_system.player.ChunkSystemServerPlayer { // Paper - rewrite chunk system
      private static final Logger LOGGER = LogUtils.getLogger();
@@ -106,7 +106,7 @@ index 23b3a82ab3e1c6abc85000d9285470cb12300a6b..77ad8a568db9fd471c1fcfd007ca7238
      private static final int NEUTRAL_MOB_DEATH_NOTIFICATION_RADII_XZ = 32;
      private static final int NEUTRAL_MOB_DEATH_NOTIFICATION_RADII_Y = 10;
      private static final int FLY_STAT_RECORDING_SPEED = 25;
-@@ -809,8 +810,15 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -856,8 +857,15 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
  
      public void doTick() {
          try {
@@ -119,10 +119,10 @@ index 23b3a82ab3e1c6abc85000d9285470cb12300a6b..77ad8a568db9fd471c1fcfd007ca7238
 +                if (this.level() != tickStartLevel) {
 +                    return;
 +                }
-                 if (!this.containerMenu.stillValid(this)) {
+                 if (!this.containerMenu.stillValidWithApi(this)) { // Paper - InventoryViewBuilder#validator
                      this.closeContainer(org.bukkit.event.inventory.InventoryCloseEvent.Reason.CANT_USE); // Paper - Inventory close reason
                      this.containerMenu = this.inventoryMenu;
-@@ -914,6 +922,25 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -960,6 +968,25 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          }
      }
  
@@ -145,10 +145,10 @@ index 23b3a82ab3e1c6abc85000d9285470cb12300a6b..77ad8a568db9fd471c1fcfd007ca7238
 +        return true;
 +    }
 +
-     private void synchronizeSpecialItemUpdates(final ItemStack itemStack) {
-         MapId mapId = itemStack.get(DataComponents.MAP_ID);
-         MapItemSavedData data = MapItem.getSavedData(mapId, this.level());
-@@ -1332,7 +1359,12 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+     // Paper start - Rework map holder tracking
+     // Sends updates for every map the player holds, both carried and viewed in item frames, at the rates decided by each holder
+     private void sendMapUpdates() {
+@@ -1384,7 +1411,12 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
      }
  
      // Paper start
@@ -162,7 +162,7 @@ index 23b3a82ab3e1c6abc85000d9285470cb12300a6b..77ad8a568db9fd471c1fcfd007ca7238
      }
  
      public @Nullable TeleportTransition findRespawnPositionAndUseSpawnBlock(
-@@ -1351,6 +1383,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1403,6 +1435,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          boolean isBedSpawn = false;
          boolean isAnchorSpawn = false;
          Runnable consumeAnchorCharge = null;
@@ -170,7 +170,7 @@ index 23b3a82ab3e1c6abc85000d9285470cb12300a6b..77ad8a568db9fd471c1fcfd007ca7238
          // Paper end
          ServerPlayer.RespawnConfig respawnConfig = this.getRespawnConfig();
          ServerLevel respawnLevel = this.server.getLevel(ServerPlayer.RespawnConfig.getDimensionOrDefault(respawnConfig));
-@@ -1362,6 +1395,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1414,6 +1447,7 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
                  isBedSpawn = respawnPosAngle.isBedSpawn();
                  isAnchorSpawn = respawnPosAngle.isAnchorSpawn();
                  consumeAnchorCharge = respawnPosAngle.consumeAnchorCharge();
@@ -178,7 +178,7 @@ index 23b3a82ab3e1c6abc85000d9285470cb12300a6b..77ad8a568db9fd471c1fcfd007ca7238
                  teleportTransition = new TeleportTransition(
                      respawnLevel, respawnPosAngle.position(), Vec3.ZERO, respawnPosAngle.yaw(), respawnPosAngle.pitch(), postTeleportTransition
                  );
-@@ -1374,6 +1408,131 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1426,6 +1460,131 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
              teleportTransition = TeleportTransition.createDefault(this, postTeleportTransition);
          }
  
@@ -310,7 +310,7 @@ index 23b3a82ab3e1c6abc85000d9285470cb12300a6b..77ad8a568db9fd471c1fcfd007ca7238
          org.bukkit.entity.Player respawnPlayer = this.getBukkitEntity();
          org.bukkit.Location location = org.bukkit.craftbukkit.util.CraftLocation.toBukkit(
              teleportTransition.position(),
-@@ -1409,9 +1568,9 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1461,9 +1620,9 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          return new RespawnResult(
              teleportTransition.withChangedLocation(location),
              isBedSpawn,
@@ -322,7 +322,7 @@ index 23b3a82ab3e1c6abc85000d9285470cb12300a6b..77ad8a568db9fd471c1fcfd007ca7238
      }
  
      public boolean isReceivingWaypoints() {
-@@ -1574,46 +1733,53 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1626,47 +1785,54 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          }
  
          if (newLevel.dimension() == lastDimension) {
@@ -342,8 +342,9 @@ index 23b3a82ab3e1c6abc85000d9285470cb12300a6b..77ad8a568db9fd471c1fcfd007ca7238
 +        final TeleportTransition dimensionTransition = transition;
          this.isChangingDimension = true;
 -        LevelData levelData = newLevel.getLevelData();
--        this.connection.send(new ClientboundRespawnPacket(this.createCommonSpawnInfo(newLevel), ClientboundRespawnPacket.KEEP_ALL_DATA));
 +        LevelData levelData = destinationLevel.getLevelData();
+         this.connection.restartClientLoadTimerAfterRespawn(); // Paper - reset client world load status on cross-dimension teleport
+-        this.connection.send(new ClientboundRespawnPacket(this.createCommonSpawnInfo(newLevel), ClientboundRespawnPacket.KEEP_ALL_DATA));
 +        this.connection.send(new ClientboundRespawnPacket(this.createCommonSpawnInfo(destinationLevel), ClientboundRespawnPacket.KEEP_ALL_DATA));
          this.connection.send(new ClientboundChangeDifficultyPacket(levelData.getDifficulty(), levelData.isDifficultyLocked()));
          PlayerList playerList = this.server.getPlayerList();
@@ -390,7 +391,7 @@ index 23b3a82ab3e1c6abc85000d9285470cb12300a6b..77ad8a568db9fd471c1fcfd007ca7238
          // CraftBukkit start
          org.bukkit.event.player.PlayerChangedWorldEvent changeEvent = new org.bukkit.event.player.PlayerChangedWorldEvent(this.getBukkitEntity(), oldLevel.getWorld());
          this.level().getCraftServer().getPluginManager().callEvent(changeEvent);
-@@ -1626,6 +1792,40 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+@@ -1679,6 +1845,40 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
          return this;
      }
  
@@ -432,7 +433,7 @@ index 23b3a82ab3e1c6abc85000d9285470cb12300a6b..77ad8a568db9fd471c1fcfd007ca7238
      public void forceSetRotation(final float yRot, final boolean relativeY, final float xRot, final boolean relativeX) {
          super.forceSetRotation(yRot, relativeY, xRot, relativeX);
 diff --git a/net/minecraft/server/level/ServerPlayerGameMode.java b/net/minecraft/server/level/ServerPlayerGameMode.java
-index a901aa6547c52643d11249c201688341e2961f01..b7ba905dda5328c090b769622f1d417a375f58d0 100644
+index 0ed50d2c0a90dbece83b6aded47f2d56723c9df8..64d61e5d3af09a95c4603247fb62d776063746ec 100644
 --- a/net/minecraft/server/level/ServerPlayerGameMode.java
 +++ b/net/minecraft/server/level/ServerPlayerGameMode.java
 @@ -132,7 +132,7 @@ public class ServerPlayerGameMode {
@@ -445,10 +446,10 @@ index a901aa6547c52643d11249c201688341e2961f01..b7ba905dda5328c090b769622f1d417a
          if (this.hasDelayedDestroy) {
              BlockState blockState = this.level.getBlockStateIfLoaded(this.delayedDestroyPos); // Paper - Don't allow digging into unloaded chunks
 diff --git a/net/minecraft/server/network/ServerGamePacketListenerImpl.java b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-index a558f54bc3e6d855db4162e6a7a64f3f3f2689b5..6d1c1171d55245eca7dde70ca1c4cdb880011fe6 100644
+index c40e0f59e5c11ad4cf07bf28a85b359bacdba7b6..8f49764a4f2a7a853d08a59b8db1bf4459074e49 100644
 --- a/net/minecraft/server/network/ServerGamePacketListenerImpl.java
 +++ b/net/minecraft/server/network/ServerGamePacketListenerImpl.java
-@@ -329,6 +329,7 @@ public class ServerGamePacketListenerImpl
+@@ -331,6 +331,7 @@ public class ServerGamePacketListenerImpl
      private final FutureChain chatMessageChain;
      private boolean waitingForSwitchToConfig;
      private boolean waitingForRespawn;
@@ -456,7 +457,7 @@ index a558f54bc3e6d855db4162e6a7a64f3f3f2689b5..6d1c1171d55245eca7dde70ca1c4cdb8
      private int clientLoadedTimeoutTimer;
      private int lastSupportedBlocksSend;
      private final ServerCommandSuggestionsProvider commandSuggestionsProvider;
-@@ -3125,24 +3126,44 @@ public class ServerGamePacketListenerImpl
+@@ -3137,24 +3138,44 @@ public class ServerGamePacketListenerImpl
          ServerboundClientCommandPacket.Action action = packet.getAction();
          switch (action) {
              case PERFORM_RESPAWN:
@@ -518,7 +519,7 @@ index a558f54bc3e6d855db4162e6a7a64f3f3f2689b5..6d1c1171d55245eca7dde70ca1c4cdb8
              case REQUEST_STATS:
                  this.player.getStats().sendStats(this.player);
 diff --git a/net/minecraft/server/players/PlayerList.java b/net/minecraft/server/players/PlayerList.java
-index 710119a91a9e64956b2a1580b65c40304e7afd25..4db9a808e194dae7e4a5c9079081cc2b72d3c57f 100644
+index aa75b2aa4fda9a1862893d18b9430e9cdd231042..c745942ad217e645434af8141020379ea088aa50 100644
 --- a/net/minecraft/server/players/PlayerList.java
 +++ b/net/minecraft/server/players/PlayerList.java
 @@ -88,8 +88,6 @@ import net.minecraft.world.entity.player.Player;
@@ -530,7 +531,7 @@ index 710119a91a9e64956b2a1580b65c40304e7afd25..4db9a808e194dae7e4a5c9079081cc2b
  import net.minecraft.world.level.border.BorderChangeListener;
  import net.minecraft.world.level.border.WorldBorder;
  import net.minecraft.world.level.gamerules.GameRules;
-@@ -196,6 +194,90 @@ public abstract class PlayerList {
+@@ -195,6 +193,90 @@ public abstract class PlayerList {
          }
      }
  
@@ -621,7 +622,7 @@ index 710119a91a9e64956b2a1580b65c40304e7afd25..4db9a808e194dae7e4a5c9079081cc2b
      public void placeNewPlayer(final Connection connection, final ServerPlayer player, final CommonListenerCookie cookie) {
          player.isRealPlayer = true; // Paper
          player.loginTime = System.currentTimeMillis(); // Paper - Replace OfflinePlayer#getLastPlayed
-@@ -651,17 +733,98 @@ public abstract class PlayerList {
+@@ -650,17 +732,98 @@ public abstract class PlayerList {
      }
  
      // Paper start - respawn event
@@ -776,10 +777,10 @@ index 710119a91a9e64956b2a1580b65c40304e7afd25..4db9a808e194dae7e4a5c9079081cc2b
  
          // Paper start
 diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
-index cf3619b6de23f32e9e5a81fbe287fb438ecfcabc..e734ebbe7ddfe5814bcf9dcd2e373f966e727f0e 100644
+index 8c1ab6bb8b03ecba4ee26544e583fd391e0c5731..591b3a161e89648b677dd3cd2472b14c21a18cd4 100644
 --- a/net/minecraft/world/entity/Entity.java
 +++ b/net/minecraft/world/entity/Entity.java
-@@ -1165,7 +1165,7 @@ public abstract class Entity
+@@ -1153,7 +1153,7 @@ public abstract class Entity
  
          final Vec3 originalMovement = delta; // Paper - Expose pre-collision velocity
          // Paper start - detailed watchdog information
@@ -788,7 +789,7 @@ index cf3619b6de23f32e9e5a81fbe287fb438ecfcabc..e734ebbe7ddfe5814bcf9dcd2e373f96
          synchronized (this.posLock) {
              this.moveStartX = this.getX();
              this.moveStartY = this.getY();
-@@ -1185,8 +1185,9 @@ public abstract class Entity
+@@ -1173,8 +1173,9 @@ public abstract class Entity
              if (moverType == MoverType.PISTON) {
                  delta = this.limitPistonMovement(delta);
                  // Paper start - EAR 2
@@ -800,7 +801,7 @@ index cf3619b6de23f32e9e5a81fbe287fb438ecfcabc..e734ebbe7ddfe5814bcf9dcd2e373f96
                  // Paper end - EAR 2
                  if (delta.equals(Vec3.ZERO)) {
                      return;
-@@ -2353,7 +2354,16 @@ public abstract class Entity
+@@ -2364,7 +2365,16 @@ public abstract class Entity
          this.yo = y;
          this.zo = cz;
          this.setPos(cx, y, cz);
@@ -818,7 +819,7 @@ index cf3619b6de23f32e9e5a81fbe287fb438ecfcabc..e734ebbe7ddfe5814bcf9dcd2e373f96
      }
  
      public void snapTo(final Vec3 pos) {
-@@ -3109,7 +3119,12 @@ public abstract class Entity
+@@ -3122,7 +3132,12 @@ public abstract class Entity
  
          for (int currChunkZ = minChunkZ; currChunkZ <= maxChunkZ; ++currChunkZ) {
              for (int currChunkX = minChunkX; currChunkX <= maxChunkX; ++currChunkX) {
@@ -832,7 +833,7 @@ index cf3619b6de23f32e9e5a81fbe287fb438ecfcabc..e734ebbe7ddfe5814bcf9dcd2e373f96
  
                  for (int currChunkY = minChunkY; currChunkY <= maxChunkY; ++currChunkY) {
                      final int sectionIdx = currChunkY - minSection;
-@@ -3675,10 +3690,30 @@ public abstract class Entity
+@@ -3688,10 +3703,30 @@ public abstract class Entity
                  if (this.portalProcess.processPortalTeleportation(level, this, this.canUsePortal(false))) {
                      ProfilerFiller profiler = Profiler.get();
                      profiler.push("portal");
@@ -865,35 +866,11 @@ index cf3619b6de23f32e9e5a81fbe287fb438ecfcabc..e734ebbe7ddfe5814bcf9dcd2e373f96
                      }
  
                      profiler.pop();
-@@ -3942,10 +3977,11 @@ public abstract class Entity
-         }
- 
-         // CraftBukkit start
--        final DamageSource damageSource = this.damageSources().lightningBolt().eventEntityDamager(lightningBolt);
-         if (thisBukkitEntity instanceof org.bukkit.entity.Hanging) {
--            org.bukkit.event.hanging.HangingBreakByEntityEvent hangingEvent = new org.bukkit.event.hanging.HangingBreakByEntityEvent((org.bukkit.entity.Hanging) thisBukkitEntity, stormBukkitEntity, new org.bukkit.craftbukkit.damage.CraftDamageSource(damageSource));
--            if (!hangingEvent.callEvent()) {
-+            org.bukkit.event.hanging.HangingBreakByEntityEvent hangingEvent = new org.bukkit.event.hanging.HangingBreakByEntityEvent((org.bukkit.entity.Hanging) thisBukkitEntity, stormBukkitEntity, new org.bukkit.craftbukkit.damage.CraftDamageSource(this.damageSources().lightningBolt().eventEntityDamager(lightningBolt)));
-+            pluginManager.callEvent(hangingEvent);
-+
-+            if (hangingEvent.isCancelled()) {
-                 return;
-             }
-         }
-@@ -3954,7 +3990,7 @@ public abstract class Entity
-             return;
-         }
- 
--        if (!this.hurtServer(level, damageSource, 5.0F)) { // Paper - fix DamageSource API
-+        if (!this.hurtServer(level, this.damageSources().lightningBolt().eventEntityDamager(lightningBolt), 5.0F)) { // Paper - fix DamageSource API
-             return;
-         }
-         // CraftBukkit end
 diff --git a/net/minecraft/world/entity/LivingEntity.java b/net/minecraft/world/entity/LivingEntity.java
-index f332edbc4dad82cbdc02a58aa9ec21faf1f2db89..75634bc863327e9957b60831836fd29dbf165c64 100644
+index a6033a07a90b4a2e95f66f18a64408cb89ec9402..de6f636850138fa76006b524c107d382688204c4 100644
 --- a/net/minecraft/world/entity/LivingEntity.java
 +++ b/net/minecraft/world/entity/LivingEntity.java
-@@ -3390,7 +3390,11 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
+@@ -3429,7 +3429,11 @@ public abstract class LivingEntity extends Entity implements Attackable, Waypoin
  
      @Override
      public void tick() {
@@ -986,7 +963,7 @@ index 7ec15f3d3a770e1e9e2fbac29dd38e947bb07091..5538a93f1ae5af424432e78d652fcf45
  
      public Portal.Transition getPortalLocalTransition() {
 diff --git a/net/minecraft/world/entity/ai/navigation/PathNavigation.java b/net/minecraft/world/entity/ai/navigation/PathNavigation.java
-index f042ddf76f3a39c389e099f09dd5cb07483d2046..52d392bd13412e0a8d486cc9b8f3d9cd427805d4 100644
+index 5b9ca7c47f4a9fce4c8ef920a43cf411d2f94959..69bee4c85066e8bee40baedd6484e19d498aebad 100644
 --- a/net/minecraft/world/entity/ai/navigation/PathNavigation.java
 +++ b/net/minecraft/world/entity/ai/navigation/PathNavigation.java
 @@ -7,6 +7,7 @@ import java.util.stream.Stream;
@@ -1017,10 +994,10 @@ index f042ddf76f3a39c389e099f09dd5cb07483d2046..52d392bd13412e0a8d486cc9b8f3d9cd
          }
          // Paper end - Perf: Optimise pathfinding
 diff --git a/net/minecraft/world/entity/player/Player.java b/net/minecraft/world/entity/player/Player.java
-index 4068dc1cea4edca196dc0c58b4804e94dd07881e..41014e2a5106bb047aaa1b55de6b40d3618a4120 100644
+index 77cd6e5267dd6dbb355051f0368237c70868583e..3f6b2233fdbe34fe0b6a9ade572f87799208c607 100644
 --- a/net/minecraft/world/entity/player/Player.java
 +++ b/net/minecraft/world/entity/player/Player.java
-@@ -243,6 +243,7 @@ public abstract class Player extends Avatar implements ContainerUser {
+@@ -260,6 +260,7 @@ public abstract class Player extends Avatar implements ContainerUser {
  
      @Override
      public void tick() {
@@ -1028,7 +1005,7 @@ index 4068dc1cea4edca196dc0c58b4804e94dd07881e..41014e2a5106bb047aaa1b55de6b40d3
          this.noPhysics = this.isSpectator();
          if (this.isSpectator() || this.isPassenger()) {
              this.setOnGround(false);
-@@ -279,6 +280,9 @@ public abstract class Player extends Avatar implements ContainerUser {
+@@ -296,6 +297,9 @@ public abstract class Player extends Avatar implements ContainerUser {
  
          this.updateIsUnderwater();
          super.tick();
@@ -1036,10 +1013,10 @@ index 4068dc1cea4edca196dc0c58b4804e94dd07881e..41014e2a5106bb047aaa1b55de6b40d3
 +            return;
 +        }
          int maxPositionOffset = 29999999;
-         double nx = Mth.clamp(this.getX(), -2.9999999E7, 2.9999999E7);
-         double nz = Mth.clamp(this.getZ(), -2.9999999E7, 2.9999999E7);
+         double nx = Math.clamp(this.getX(), -2.9999999E7, 2.9999999E7);
+         double nz = Math.clamp(this.getZ(), -2.9999999E7, 2.9999999E7);
 diff --git a/net/minecraft/world/level/block/EndPortalBlock.java b/net/minecraft/world/level/block/EndPortalBlock.java
-index 23a3c9cd26666f909e5b512e276a2fcdcbc42c05..98b15e6454cc444eb23a04c9e777c873544209df 100644
+index 3ead565b84576c190faa9e2644b1e695f2f83d81..4da1bc837073f9e86618f2ba7779d6ef2e8688aa 100644
 --- a/net/minecraft/world/level/block/EndPortalBlock.java
 +++ b/net/minecraft/world/level/block/EndPortalBlock.java
 @@ -1,12 +1,14 @@
@@ -1078,11 +1055,14 @@ index 23a3c9cd26666f909e5b512e276a2fcdcbc42c05..98b15e6454cc444eb23a04c9e777c873
          }
  
          Vec3 spawnPos = Vec3.atBottomCenterOf(spawnBlockPos);
-@@ -90,44 +98,154 @@ public class EndPortalBlock extends BaseEntityBlock implements Portal {
+@@ -90,47 +98,157 @@ public class EndPortalBlock extends BaseEntityBlock implements Portal {
          float xRot;
          Set<Relative> relatives;
          if (!fromEnd) {
--            EndPlatformFeature.createEndPlatform(newLevel, BlockPos.containing(spawnPos).below(), true, entity); // CraftBukkit
+-            if (!entity.isSpectator()) {
+-                EndPlatformFeature.createEndPlatform(newLevel, BlockPos.containing(spawnPos).below(), true, entity); // CraftBukkit
+-            }
+-
 +            final BlockPos platformOrigin = BlockPos.containing(spawnPos).below();
              yRot = Direction.WEST.toYRot();
              xRot = 0.0F;
@@ -1108,27 +1088,7 @@ index 23a3c9cd26666f909e5b512e276a2fcdcbc42c05..98b15e6454cc444eb23a04c9e777c873
 +            return this.createEndExitPortalTransition(newLevel, entity, spawnBlockPos, yRot, xRot, relatives, fromEnd);
          }
 +    }
- 
--        // CraftBukkit start
--        relatives.removeAll(Relative.ROTATION); // remove relative rotation flags to simplify event mutation
--        float absoluteYaw = !fromEnd ? yRot : entity.getYRot() + yRot;
--        float absolutePitch = entity.getXRot() + xRot;
--        org.bukkit.craftbukkit.event.PortalEventResult result = org.bukkit.craftbukkit.event.CraftEventFactory.handlePortalEvents(entity, org.bukkit.craftbukkit.util.CraftLocation.toBukkit(spawnPos, newLevel, absoluteYaw, absolutePitch), org.bukkit.PortalType.ENDER, 0, 0);
--        if (result == null) {
--            return null;
--        }
--        org.bukkit.Location to = result.to();
--
--        return new TeleportTransition(
--            ((org.bukkit.craftbukkit.CraftWorld) to.getWorld()).getHandle(),
--            org.bukkit.craftbukkit.util.CraftLocation.toVec3(to),
--            Vec3.ZERO,
--            to.getYaw(),
--            to.getPitch(),
--            relatives,
--            TeleportTransition.PLAY_PORTAL_SOUND.then(TeleportTransition.PLACE_PORTAL_TICKET)
--        ).withCause(org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.END_PORTAL);
--        // CraftBukkit end
++
 +    private CompletableFuture<@Nullable TeleportTransition> createEndExitPortalTransition(
 +        final ServerLevel newLevel,
 +        final Entity entity,
@@ -1175,7 +1135,14 @@ index 23a3c9cd26666f909e5b512e276a2fcdcbc42c05..98b15e6454cc444eb23a04c9e777c873
 +        });
 +        return destination;
 +    }
-+
+ 
+-        // CraftBukkit start
+-        relatives.removeAll(Relative.ROTATION); // remove relative rotation flags to simplify event mutation
+-        float absoluteYaw = !fromEnd ? yRot : entity.getYRot() + yRot;
+-        float absolutePitch = entity.getXRot() + xRot;
+-        org.bukkit.craftbukkit.event.PortalEventResult result = org.bukkit.craftbukkit.event.CraftEventFactory.handlePortalEvents(entity, org.bukkit.craftbukkit.util.CraftLocation.toBukkit(spawnPos, newLevel, absoluteYaw, absolutePitch), org.bukkit.PortalType.ENDER, 0, 0);
+-        if (result == null) {
+-            return null;
 +    private CompletableFuture<@Nullable TeleportTransition> createEndPlatformAndPortalTransition(
 +        final ServerLevel newLevel,
 +        final Entity entity,
@@ -1187,6 +1154,21 @@ index 23a3c9cd26666f909e5b512e276a2fcdcbc42c05..98b15e6454cc444eb23a04c9e777c873
 +        final boolean fromEnd
 +    ) {
 +        final OwnerDomainExecutor.Owner entityOwner = OwnerDomainExecutor.entity(entity, "end-portal-event");
++        if (entity.isSpectator()) {
++            return this.createPortalTransitionInEntityContext(entityOwner, newLevel, entity, spawnPos, yRot, xRot, relatives, fromEnd);
+         }
+-        org.bukkit.Location to = result.to();
+-
+-        return new TeleportTransition(
+-            ((org.bukkit.craftbukkit.CraftWorld) to.getWorld()).getHandle(),
+-            org.bukkit.craftbukkit.util.CraftLocation.toVec3(to),
+-            Vec3.ZERO,
+-            to.getYaw(),
+-            to.getPitch(),
+-            relatives,
+-            TeleportTransition.PLAY_PORTAL_SOUND.then(TeleportTransition.PLACE_PORTAL_TICKET)
+-        ).withCause(org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.END_PORTAL);
+-        // CraftBukkit end
 +        final int minChunkX = (platformOrigin.getX() - 2) >> 4;
 +        final int minChunkZ = (platformOrigin.getZ() - 2) >> 4;
 +        final int maxChunkX = (platformOrigin.getX() + 2) >> 4;
@@ -1257,7 +1239,7 @@ index 23a3c9cd26666f909e5b512e276a2fcdcbc42c05..98b15e6454cc444eb23a04c9e777c873
  
      @Override
 diff --git a/net/minecraft/world/level/block/NetherPortalBlock.java b/net/minecraft/world/level/block/NetherPortalBlock.java
-index 28ab25af5929991622629f056f32b1184853cb24..11bbc9d5a88331c5317942fc32262586afc42c49 100644
+index a28e336e35e5cb00c9e4e2e3b3452179819a65dc..671f307cd0f996d8a6b08fa4faf7328421486200 100644
 --- a/net/minecraft/world/level/block/NetherPortalBlock.java
 +++ b/net/minecraft/world/level/block/NetherPortalBlock.java
 @@ -3,11 +3,13 @@ package net.minecraft.world.level.block;

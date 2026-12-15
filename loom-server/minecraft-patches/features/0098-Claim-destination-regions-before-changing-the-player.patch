@@ -1,0 +1,67 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 23:54:06 +0200
+Subject: [PATCH] Claim destination regions before changing the player
+ dimension
+
+
+diff --git a/net/minecraft/server/level/ServerPlayer.java b/net/minecraft/server/level/ServerPlayer.java
+index 228ee1ff5d31a17a1c7e040232919e0b3ba70c2d..31685865365207716876b55f0a3fa4b9ccb4f05c 100644
+--- a/net/minecraft/server/level/ServerPlayer.java
++++ b/net/minecraft/server/level/ServerPlayer.java
+@@ -1966,31 +1966,35 @@ public class ServerPlayer extends Player implements ca.spottedleaf.moonrise.patc
+ 
+             final ServerLevel destinationLevel = newLevel;
+             final TeleportTransition dimensionTransition = transition;
+-            this.isChangingDimension = true;
+-            LevelData levelData = destinationLevel.getLevelData();
+-            this.connection.restartClientLoadTimerAfterRespawn(); // Paper - reset client world load status on cross-dimension teleport
+-            this.connection.send(new ClientboundRespawnPacket(this.createCommonSpawnInfo(destinationLevel), ClientboundRespawnPacket.KEEP_ALL_DATA));
+-            this.connection.send(new ClientboundChangeDifficultyPacket(levelData.getDifficulty(), levelData.isDifficultyLocked()));
+-            PlayerList playerList = this.server.getPlayerList();
+-            playerList.sendPlayerPermissionLevel(this);
+-            this.portalProcess = null; // SPIGOT-7785: there is no need to carry this over as it contains the old world/location and we might run into trouble if there is a portal in the same spot in both worlds
+-            runWithTeleportOwnerContext(oldLevel, this.chunkPosition(), this.position(), () -> oldLevel.removePlayerImmediately(this, Entity.RemovalReason.CHANGED_DIMENSION));
+-            this.unsetRemoved();
+-            ProfilerFiller profiler = Profiler.get();
+-            profiler.push("moving");
+-            if (oldLevelTypeKey == net.minecraft.world.level.dimension.LevelStem.OVERWORLD && destinationLevel.getTypeKey() == net.minecraft.world.level.dimension.LevelStem.NETHER) { // CraftBukkit - empty to fall through to null to event
+-                this.enteredNetherPosition = this.position();
+-            }
+-
+-            profiler.pop();
+-            profiler.push("placing");
+-            this.setServerLevel(destinationLevel);
++            // Claim both destination bounds before telling the client to respawn or removing the player.
++            // Enter the source last so its own removal callbacks still see the departing world.
+             runWithTeleportOwnerContext(destinationLevel, this.chunkPosition(), this.teleportOwnerTarget(dimensionTransition), () -> {
++                runWithTeleportOwnerContext(oldLevel, this.chunkPosition(), this.position(), () -> {
++                    this.isChangingDimension = true;
++                    LevelData levelData = destinationLevel.getLevelData();
++                    this.connection.restartClientLoadTimerAfterRespawn(); // Paper - reset client world load status on cross-dimension teleport
++                    this.connection.send(new ClientboundRespawnPacket(this.createCommonSpawnInfo(destinationLevel), ClientboundRespawnPacket.KEEP_ALL_DATA));
++                    this.connection.send(new ClientboundChangeDifficultyPacket(levelData.getDifficulty(), levelData.isDifficultyLocked()));
++                    this.server.getPlayerList().sendPlayerPermissionLevel(this);
++                    this.portalProcess = null; // SPIGOT-7785: there is no need to carry this over as it contains the old world/location and we might run into trouble if there is a portal in the same spot in both worlds
++                    oldLevel.removePlayerImmediately(this, Entity.RemovalReason.CHANGED_DIMENSION);
++                });
++                this.unsetRemoved();
++                ProfilerFiller profiler = Profiler.get();
++                profiler.push("moving");
++                if (oldLevelTypeKey == net.minecraft.world.level.dimension.LevelStem.OVERWORLD && destinationLevel.getTypeKey() == net.minecraft.world.level.dimension.LevelStem.NETHER) { // CraftBukkit - empty to fall through to null to event
++                    this.enteredNetherPosition = this.position();
++                }
++
++                profiler.pop();
++                profiler.push("placing");
++                this.setServerLevel(destinationLevel);
+                 this.connection.internalTeleport(PositionMoveRotation.of(dimensionTransition), dimensionTransition.relatives()); // CraftBukkit - use internal teleport without event
+                 this.connection.resetPosition();
+                 destinationLevel.addDuringTeleport(this);
++                profiler.pop();
+             });
+-            profiler.pop();
++            PlayerList playerList = this.server.getPlayerList();
+             this.triggerDimensionChangeTriggers(oldLevel);
+             this.stopUsingItem();
+             this.connection.send(new ClientboundPlayerAbilitiesPacket(this.getAbilities()));

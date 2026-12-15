@@ -8,7 +8,7 @@ Store resolved integer values as primitives and branch directly to dynamic fallb
 This removes the capturing supplier call from autosave and entity tick paths while preserving live fallback updates.
 
 diff --git a/src/main/java/io/papermc/paper/configuration/type/fallback/FallbackValue.java b/src/main/java/io/papermc/paper/configuration/type/fallback/FallbackValue.java
-index a3a1d398d783c37914fb6d646e11361afee687b8..a8994b726bae4ae92727ea5e194773896b8b048e 100644
+index b2f3b5d73454dcf94e1b576e4316180c20b08daa..624bd76d7df0af47738600cc440def837c523ddb 100644
 --- a/src/main/java/io/papermc/paper/configuration/type/fallback/FallbackValue.java
 +++ b/src/main/java/io/papermc/paper/configuration/type/fallback/FallbackValue.java
 @@ -39,24 +39,23 @@ public sealed abstract class FallbackValue permits FallbackValue.Int {
@@ -19,7 +19,7 @@ index a3a1d398d783c37914fb6d646e11361afee687b8..a8994b726bae4ae92727ea5e19477389
 +        private final boolean usesFallback;
 +        private final int value;
  
-         Int(Map<ContextKey<?>, Object> contextMap, OptionalInt value) {
+         Int(final Map<ContextKey<?>, Object> contextMap, final OptionalInt value) {
              super(contextMap);
 -            if (value.isEmpty()) {
 -                this.value = value;
@@ -32,17 +32,17 @@ index a3a1d398d783c37914fb6d646e11361afee687b8..a8994b726bae4ae92727ea5e19477389
          }
  
          public int value() {
--            return value.orElseGet(this::fallback);
+-            return this.value.orElseGet(this::fallback);
 +            return this.usesFallback ? this.fallback() : this.value;
          }
  
          @Override
          protected final String serialize() {
--            return value.isPresent() ? String.valueOf(this.value.getAsInt()) : DEFAULT_VALUE;
+-            return this.value.isPresent() ? String.valueOf(this.value.getAsInt()) : DEFAULT_VALUE;
 +            return this.usesFallback ? DEFAULT_VALUE : String.valueOf(this.value);
          }
  
-         protected OptionalInt process(int value) {
+         protected OptionalInt process(final int value) {
 diff --git a/src/test/java/io/papermc/paper/configuration/type/fallback/FallbackValueTest.java b/src/test/java/io/papermc/paper/configuration/type/fallback/FallbackValueTest.java
 new file mode 100644
 index 0000000000000000000000000000000000000000..d45ef16e00ac5dfba907cff28312d798239c0d46
