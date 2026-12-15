@@ -21,7 +21,7 @@ If the reported version is older, install Java 25 before launching the server.
 This is a reasonable first command for a machine that can spare 4 GB to the JVM:
 
 ```bash
-java -Xms4G -Xmx4G -XX:+UseG1GC -jar loom-vX.Y.Z-mcX.Y.Z.jar nogui
+java -Xms4G -Xmx4G -XX:+UseG1GC -jar loom-X.Y.Z-mcX.Y.Z.jar nogui
 ```
 
 Do not copy the heap value blindly. Leave memory available for the operating system and native Java allocations. See [Performance](performance.md) before changing thread settings.
@@ -38,7 +38,9 @@ Wait for the startup message that begins with `Done`. Then run:
 
 `/version` (also `/ver`) identifies the Loom release, Minecraft version, release channel, build and commit. Its update check uses Loom's published releases for that Minecraft version; development builds check the corresponding public version branch.
 
-`/loom` and `/loom tps` show tick rates over one, five and fifteen minutes. The five-second sample shows average, 95th percentile and peak tick times, plus the number over the current tick budget. At 20 TPS, each tick has 50 ms.
+`/loom` shows tick rates over one, five and fifteen minutes. The five-second sample shows average, 95th percentile and peak tick times, plus the number over the current tick budget. At 20 TPS, each tick has 50 ms.
+
+`/loom tps` shows the one-minute tick rate, average tick time and p95 alongside the CPU and plugin gauges, safety status, player count and heap use.
 
 Use `/loom regions` to check queues and `/loom plugins` to find the plugins with the most recorded callback time. Select a command in chat or press Tab for suggestions. See [Compatibility diagnostics](compatibility-kernel.md) for individual plugin reports and JSON export.
 
