@@ -1,0 +1,105 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 01:03:47 +0200
+Subject: [PATCH] Exercise global chunk polling across idle and busy worlds
+
+
+diff --git a/src/test/java/net/minecraft/server/level/ServerChunkCachePollingTest.java b/src/test/java/net/minecraft/server/level/ServerChunkCachePollingTest.java
+index f0de371d06fbbcbc921662a2f21bbab817ae1d8a..b9c08bafe4f4e28c006dc59a772daf851e8477ec 100644
+--- a/src/test/java/net/minecraft/server/level/ServerChunkCachePollingTest.java
++++ b/src/test/java/net/minecraft/server/level/ServerChunkCachePollingTest.java
+@@ -97,6 +97,69 @@ class ServerChunkCachePollingTest {
+         verify(f.holders).processTicketUpdates();
+     }
+ 
++    @Test void globalInterleavingServicesQueuedCompletionsInAWorldWithoutPlayers() throws Exception {
++        Fixture f = new Fixture();
++        when(f.scheduler.hasPendingMainThreadTasks()).thenReturn(true);
++        when(f.scheduler.executeMainThreadTask()).thenAnswer(call -> { f.assertWorldOwner(); return true; });
++        f.run(() -> {
++            assertTrue(f.interleave());
++            assertNull(TickRegions.currentContext());
++            assertEquals(OwnerDomainExecutor.Domain.GLOBAL_CONTROL, OwnerDomainExecutor.currentDomain());
++        });
++        verify(f.scheduler).executeMainThreadTask();
++    }
++
++    @Test void globalInterleavingDefersTicketWorkDuringParallelWorldTicks() throws Exception {
++        Fixture f = new Fixture();
++        when(f.holders.hasPendingTicketUpdates()).thenReturn(true);
++        when(f.holders.processTicketUpdates()).thenAnswer(call -> { f.assertWorldOwner(); return true; });
++        f.run(() -> {
++            f.server.isIteratingOverLevels = true;
++            assertFalse(f.interleave());
++            verify(f.holders, never()).processTicketUpdates();
++            f.server.isIteratingOverLevels = false;
++            assertTrue(f.interleave());
++            assertNull(TickRegions.currentContext());
++        });
++        verify(f.holders).processTicketUpdates();
++    }
++
++    @Test void globalInterleavingSkipsABusyWorldAndRetriesWhenItIsReleased() throws Exception {
++        Fixture f = new Fixture();
++        when(f.scheduler.hasPendingMainThreadTasks()).thenReturn(true);
++        when(f.scheduler.executeMainThreadTask()).thenAnswer(call -> { f.assertWorldOwner(); return true; });
++        var context = TickRegions.pushRegionContext(f.level, 0, 0, 0, 0);
++        try {
++            f.run(() -> {
++                assertFalse(f.interleave());
++                assertNull(TickRegions.currentContext());
++                assertEquals(OwnerDomainExecutor.Domain.GLOBAL_CONTROL, OwnerDomainExecutor.currentDomain());
++            });
++            verify(f.scheduler, never()).executeMainThreadTask();
++        } finally { TickRegions.popContext(context); }
++        f.run(() -> assertTrue(f.interleave()));
++    }
++
++    @Test void interleavingInAnotherWorldDoesNotPollTheIdleWorld() throws Exception {
++        Fixture f = new Fixture();
++        ServerLevel other = mock(ServerLevel.class);
++        when(other.getServer()).thenReturn(f.server);
++        when(other.dimension()).thenReturn(Level.NETHER);
++        when(f.scheduler.hasPendingMainThreadTasks()).thenReturn(true);
++        f.run(() -> {
++            var context = TickRegions.pushLevelContext(other);
++            try {
++                assertFalse(f.interleave());
++                assertSame(context, TickRegions.currentContext());
++                try (var nested = OwnerDomainExecutor.enterGlobal(f.server, "retained-world-test")) {
++                    assertFalse(f.interleave());
++                    assertSame(context, TickRegions.currentContext());
++                }
++            } finally { TickRegions.popContext(context); }
++        });
++        verify(f.scheduler, never()).executeMainThreadTask();
++    }
++
+     private static final class Fixture {
+         final MinecraftServer server = mock(MinecraftServer.class);
+         final ServerLevel level = mock(ServerLevel.class);
+@@ -106,6 +169,8 @@ class ServerChunkCachePollingTest {
+         final ServerChunkCache.MainThreadExecutor loop;
+         Fixture() throws Exception {
+             when(level.getServer()).thenReturn(server);
++            when(level.getChunkSource()).thenReturn(chunks);
++            when(server.getAllLevels()).thenReturn(java.util.List.of(level));
+             when(level.dimension()).thenReturn(Level.OVERWORLD);
+             when(level.moonrise$getChunkTaskScheduler()).thenReturn(scheduler);
+             set(scheduler, "chunkHolderManager", holders);
+@@ -115,6 +180,15 @@ class ServerChunkCachePollingTest {
+             loop = constructor.newInstance(chunks, level);
+             set(chunks, "mainThreadProcessor", loop);
+         }
++        boolean interleave() {
++            try {
++                var method = MinecraftServer.class.getDeclaredMethod("tickMidTickTasks");
++                method.setAccessible(true);
++                return (boolean)method.invoke(server);
++            } catch (ReflectiveOperationException ex) {
++                throw new AssertionError(ex);
++            }
++        }
+         void assertWorldOwner() {
+             assertEquals(OwnerDomainExecutor.Domain.REGION, OwnerDomainExecutor.currentDomain());
+             assertTrue(TickRegions.isCurrentThreadOwnerQuiet(level, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE));

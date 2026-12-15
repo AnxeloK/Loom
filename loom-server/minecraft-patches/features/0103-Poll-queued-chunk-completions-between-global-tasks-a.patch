@@ -1,0 +1,87 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 01:03:47 +0200
+Subject: [PATCH] Poll queued chunk completions between global tasks and
+ packets
+
+Try the level lease only when work is waiting. Defer to the current owners while parallel ticks are running or a level is busy.
+
+diff --git a/net/minecraft/server/MinecraftServer.java b/net/minecraft/server/MinecraftServer.java
+index 0244e23a5d5da05b5247ac5df7660e7ee1730aae..808013c83b0a37c52a1c90469bfcc234eca020e6 100644
+--- a/net/minecraft/server/MinecraftServer.java
++++ b/net/minecraft/server/MinecraftServer.java
+@@ -487,18 +487,23 @@ public abstract class MinecraftServer extends ReentrantBlockableEventLoop<TickTa
+         // give all worlds a fair chance at by targeting them all.
+         // if we execute too many tasks, that's fine - we have logic to correctly handle overuse of allocated time.
+         boolean executed = false;
++        // A busy global queue should also advance chunk completions between tasks and packets.
++        // Leave the parallel tick phase and any retained region under their existing owners.
++        final boolean global = !this.isIteratingOverLevels
++            && net.minecraft.server.threading.runtime.OwnerDomainExecutor.currentDomain()
++                == net.minecraft.server.threading.runtime.OwnerDomainExecutor.Domain.GLOBAL_CONTROL
++            && net.minecraft.server.threading.TickRegions.currentContext() == null
++            && net.minecraft.server.threading.runtime.OwnerDomainExecutor.isGlobalOwner(this);
+         for (final ServerLevel world : this.getAllLevels()) {
+-            // Loom - worlds tick in parallel, so only drain mid-tick chunk tasks for worlds this thread
+-            // owns; polling another world's chunk source would claim its full-level lease and conflict with
+-            // that world's own tick thread.
+-            if (!net.minecraft.server.threading.runtime.OwnerDomainExecutor.isCurrentRegionOwnerForLevel(world)) {
++            if (!global && !net.minecraft.server.threading.runtime.OwnerDomainExecutor.isCurrentRegionOwnerForLevel(world)) {
+                 continue;
+             }
+             long currTime = System.nanoTime();
+             if (currTime - ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)world).moonrise$getLastMidTickFailure() <= TASK_EXECUTION_FAILURE_BACKOFF) {
+                 continue;
+             }
+-            if (!world.getChunkSource().pollTask()) {
++            final boolean progressed = global ? world.getChunkSource().tryPollTaskFromGlobal() : world.getChunkSource().pollTask();
++            if (!progressed) {
+                 // we need to back off if this fails
+                 ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel)world).moonrise$setLastMidTickFailure(currTime);
+             } else {
+diff --git a/net/minecraft/server/level/ServerChunkCache.java b/net/minecraft/server/level/ServerChunkCache.java
+index ef2e4c133d0927c01d56d0b9d57cfbd58e9fcb92..dec9eac9eb7d21eaba6fd18643452a63155c8a25 100644
+--- a/net/minecraft/server/level/ServerChunkCache.java
++++ b/net/minecraft/server/level/ServerChunkCache.java
+@@ -590,6 +590,11 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+         return this.level;
+     }
+ 
++    /** Poll once between global tasks. A busy level keeps its lease and is retried later. */
++    public boolean tryPollTaskFromGlobal() {
++        return this.mainThreadProcessor.pollTask(true);
++    }
++
+     public boolean pollTask() {
+         if (ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(this.level)) {
+             return this.mainThreadProcessor.pollTask();
+@@ -1099,6 +1104,10 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+ 
+         @Override
+         protected boolean pollTask() {
++            return this.pollTask(false);
++        }
++
++        private boolean pollTask(final boolean tryFromGlobal) {
+             final long traceStarted = net.minecraft.server.threading.LoomProfileTrace.ENABLED ? System.nanoTime() : 0L;
+             boolean didWork = false;
+             final ServerChunkCache serverChunkCache = ServerChunkCache.this;
+@@ -1115,8 +1124,16 @@ public class ServerChunkCache extends ChunkSource implements ca.spottedleaf.moon
+                 && net.minecraft.server.threading.TickRegions.isCurrentThreadOwnerQuiet(
+                     serverChunkCache.level, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE
+                 );
+-            final net.minecraft.server.threading.TickRegions.RegionContext chunkTaskContext = ownsWorld ? null
+-                : net.minecraft.server.threading.TickRegions.pushLevelContext(serverChunkCache.level);
++            final net.minecraft.server.threading.TickRegions.RegionContext chunkTaskContext;
++            if (tryFromGlobal) {
++                chunkTaskContext = net.minecraft.server.threading.TickRegions.tryPushLevelContext(serverChunkCache.level);
++                if (chunkTaskContext == null) {
++                    net.minecraft.server.threading.LoomProfileTrace.chunkPoll(traceStarted, false);
++                    return false;
++                }
++            } else {
++                chunkTaskContext = ownsWorld ? null : net.minecraft.server.threading.TickRegions.pushLevelContext(serverChunkCache.level);
++            }
+             try {
+                 if (serverChunkCache.runDistanceManagerUpdates()) {
+                     didWork = true;

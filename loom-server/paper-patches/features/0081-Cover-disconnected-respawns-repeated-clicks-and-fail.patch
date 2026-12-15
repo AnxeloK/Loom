@@ -1,0 +1,224 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 01:03:21 +0200
+Subject: [PATCH] Cover disconnected respawns, repeated clicks and failed
+ destination setup
+
+
+diff --git a/src/test/java/net/minecraft/server/network/RespawnCompletionTest.java b/src/test/java/net/minecraft/server/network/RespawnCompletionTest.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..d8a80f542dc5a09372d61a4797ac21f1a74ffcca
+--- /dev/null
++++ b/src/test/java/net/minecraft/server/network/RespawnCompletionTest.java
+@@ -0,0 +1,167 @@
++package net.minecraft.server.network;
++
++import com.mojang.authlib.GameProfile;
++import java.util.List;
++import java.util.UUID;
++import java.util.concurrent.CompletableFuture;
++import java.util.concurrent.CompletionException;
++import java.util.concurrent.RejectedExecutionException;
++import java.util.function.Consumer;
++import net.minecraft.network.Connection;
++import net.minecraft.network.PacketProcessor;
++import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
++import net.minecraft.server.MinecraftServer;
++import net.minecraft.server.level.ServerLevel;
++import net.minecraft.server.level.ServerPlayer;
++import net.minecraft.server.players.PlayerList;
++import net.minecraft.server.players.PlayerRespawnOperation;
++import net.minecraft.server.threading.runtime.OwnerDomainExecutor;
++import net.minecraft.server.threading.runtime.OwnershipRouter;
++import net.minecraft.world.level.ChunkPos;
++import net.minecraft.world.level.chunk.ChunkAccess;
++import net.minecraft.world.level.portal.TeleportTransition;
++import net.minecraft.world.phys.AABB;
++import net.minecraft.world.phys.Vec3;
++import org.bukkit.craftbukkit.entity.CraftPlayer;
++import org.bukkit.event.player.PlayerRespawnEvent.RespawnReason;
++import org.bukkit.support.environment.VanillaFeature;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++
++import static org.junit.jupiter.api.Assertions.*;
++import static org.mockito.Mockito.*;
++
++@VanillaFeature
++class RespawnCompletionTest {
++    private final MinecraftServer server = mock(MinecraftServer.class);
++    private final PlayerList players = mock(PlayerList.class);
++    private final ServerLevel level = mock(ServerLevel.class);
++    private final ServerPlayer player = mock(ServerPlayer.class);
++    private final Connection connection = mock(Connection.class);
++    private final GameProfile profile = new GameProfile(UUID.randomUUID(), "Example");
++    private final CompletableFuture<ServerPlayer.RespawnResult> decision = new CompletableFuture<>();
++    private ServerGamePacketListenerImpl listener;
++
++    @BeforeEach
++    void openSession() {
++        final PacketProcessor packets = mock(PacketProcessor.class);
++        when(packets.canHandleInline()).thenReturn(true);
++        when(this.server.packetProcessor()).thenReturn(packets);
++        when(this.server.getPlayerList()).thenReturn(this.players);
++        when(this.players.respawnAsync(eq(this.player), anyBoolean(), any(), any())).thenCallRealMethod();
++        when(this.level.getServer()).thenReturn(this.server);
++        when(this.player.level()).thenReturn(this.level);
++        when(this.player.getBukkitEntity()).thenReturn(mock(CraftPlayer.class));
++        when(this.player.getUUID()).thenReturn(this.profile.id());
++        when(this.player.getGameProfile()).thenReturn(this.profile);
++        when(this.player.getTextFilter()).thenReturn(TextFilter.DUMMY);
++        when(this.player.findRespawnPositionAndUseSpawnBlockAsync(anyBoolean(), any(), any())).thenReturn(this.decision);
++        when(this.connection.isConnected()).thenReturn(true);
++        this.listener = new ServerGamePacketListenerImpl(this.server, this.connection, this.player, CommonListenerCookie.createInitial(this.profile, false));
++    }
++
++    private static Throwable failure(final CompletableFuture<?> result) {
++        assertTrue(result.isDone());
++        return assertThrows(CompletionException.class, result::join).getCause();
++    }
++
++    @Test
++    void delayedDecisionAfterThreeClicksAndDisconnectCannotScheduleAPlayerCompletion() {
++        final ServerboundClientCommandPacket packet = new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.PERFORM_RESPAWN);
++        for (int click = 0; click < 3; click++) this.listener.handleClientCommand(packet);
++        final CompletableFuture<Void> plugin = this.listener.respawnAsync(RespawnReason.PLUGIN);
++        assertFalse(plugin.isDone());
++        when(this.connection.isConnected()).thenReturn(false);
++        when(this.player.hasDisconnected()).thenReturn(true);
++        this.decision.complete(null);
++
++        assertInstanceOf(PlayerRespawnOperation.StaleSessionException.class, failure(plugin));
++        verify(this.player).findRespawnPositionAndUseSpawnBlockAsync(eq(true), any(), eq(RespawnReason.DEATH));
++        verify(this.player, never()).chunkPosition();
++    }
++
++    @Test
++    void replacedUuidAtDestinationReadinessCannotCompleteAsSuccess() {
++        final CompletableFuture<Void> ready = new CompletableFuture<>();
++        when(this.player.getBoundingBoxAt(anyDouble(), anyDouble(), anyDouble())).thenReturn(new AABB(0, 0, 0, 1, 2, 1));
++        try (var router = mockStatic(OwnershipRouter.class)) {
++            router.when(() -> OwnershipRouter.runWhenMoveChunksReady(eq(this.level), any(), any(), anyString(), any()))
++                .thenAnswer(call -> {
++                    final Consumer<List<ChunkAccess>> resume = call.getArgument(4);
++                    return ready.thenRun(() -> resume.accept(List.of()));
++                });
++            router.when(() -> OwnershipRouter.runOnServer(any(), any())).thenAnswer(call -> {
++                try (var ignored = OwnerDomainExecutor.enterGlobal(this.server, "respawn-test")) {
++                    call.<Runnable>getArgument(1).run();
++                }
++                return CompletableFuture.completedFuture(null);
++            });
++            final CompletableFuture<Void> plugin = this.listener.respawnAsync(RespawnReason.PLUGIN);
++            final TeleportTransition transition = new TeleportTransition(this.level, Vec3.ZERO, Vec3.ZERO, 0, 0, TeleportTransition.DO_NOTHING);
++            this.decision.complete(new ServerPlayer.RespawnResult(transition, false, false));
++            assertFalse(plugin.isDone());
++            final ServerPlayer replacement = mock(ServerPlayer.class);
++            when(this.players.getPlayer(this.profile.id())).thenReturn(replacement);
++            ready.complete(null);
++            assertInstanceOf(PlayerRespawnOperation.StaleSessionException.class, failure(plugin));
++            verify(this.player, never()).chunkPosition();
++            verifyNoInteractions(replacement);
++        }
++    }
++
++    @Test
++    void exceptionBeforeReadinessRegistrationReachesEveryCallerAndReleasesTheOperation() {
++        final RejectedExecutionException rejected = new RejectedExecutionException("Destination not accepting loads");
++        try (var router = mockStatic(OwnershipRouter.class)) {
++            router.when(() -> OwnershipRouter.runWhenMoveChunksReady(eq(this.level), any(), any(), anyString(), any()))
++                .thenThrow(rejected);
++            final CompletableFuture<Void> first = this.listener.respawnAsync(RespawnReason.PLUGIN);
++            final CompletableFuture<Void> second = this.listener.respawnAsync(RespawnReason.PLUGIN);
++            final TeleportTransition transition = new TeleportTransition(this.level, Vec3.ZERO, Vec3.ZERO, 0, 0, TeleportTransition.DO_NOTHING);
++            this.decision.complete(new ServerPlayer.RespawnResult(transition, false, false));
++            assertSame(rejected, failure(first));
++            assertSame(rejected, failure(second));
++            when(this.player.getHealth()).thenReturn(20.0F);
++            final CompletableFuture<Void> retry = this.listener.respawnAsync(RespawnReason.PLUGIN);
++            assertTrue(retry.isDone());
++            assertDoesNotThrow(retry::join);
++        }
++    }
++
++    @Test
++    void replacementAfterTransferDoesNotReceiveTheOldCompletion() {
++        final CompletableFuture<ServerPlayer> transfer = new CompletableFuture<>();
++        doReturn(transfer).when(this.players).respawnAsync(eq(this.player), anyBoolean(), any(), any());
++        final CompletableFuture<Void> plugin = this.listener.respawnAsync(RespawnReason.PLUGIN);
++        final ServerPlayer replacement = mock(ServerPlayer.class);
++        this.listener.player = replacement;
++        transfer.complete(this.player);
++        assertInstanceOf(PlayerRespawnOperation.StaleSessionException.class, failure(plugin));
++        assertSame(replacement, this.listener.player);
++        verify(this.player, never()).chunkPosition();
++        verifyNoInteractions(replacement);
++    }
++
++    @Test
++    void worldFailureSurvivesConcurrentDisconnect() {
++        final CompletableFuture<Void> plugin = this.listener.respawnAsync(RespawnReason.PLUGIN);
++        when(this.connection.isConnected()).thenReturn(false);
++        final RejectedExecutionException failure = new RejectedExecutionException("Respawn world is unloading");
++        this.decision.completeExceptionally(failure);
++        assertSame(failure, failure(plugin));
++    }
++
++    @Test
++    void currentPlayerStillCompletesOnItsOwner() {
++        final CompletableFuture<ServerPlayer> transfer = new CompletableFuture<>();
++        doReturn(transfer).when(this.players).respawnAsync(eq(this.player), anyBoolean(), any(), any());
++        when(this.player.chunkPosition()).thenReturn(new ChunkPos(0, 0));
++        final CompletableFuture<Void> plugin = this.listener.respawnAsync(RespawnReason.PLUGIN);
++        try (var ignored = OwnerDomainExecutor.enter(OwnerDomainExecutor.player(this.player, "respawn-test"))) {
++            transfer.complete(this.player);
++        }
++        assertTrue(plugin.isDone());
++        assertDoesNotThrow(plugin::join);
++        verify(this.player, atLeastOnce()).getX();
++    }
++}
+diff --git a/src/test/java/net/minecraft/server/players/PlayerRespawnOperationTest.java b/src/test/java/net/minecraft/server/players/PlayerRespawnOperationTest.java
+index bd798e59caaf07cce5d68c2c76b8adff0fca212a..9360f8d0ee0c04372f9a427e29770dbd1b985f5c 100644
+--- a/src/test/java/net/minecraft/server/players/PlayerRespawnOperationTest.java
++++ b/src/test/java/net/minecraft/server/players/PlayerRespawnOperationTest.java
+@@ -57,4 +57,39 @@ class PlayerRespawnOperationTest {
+             () -> operation.start(() -> { throw failure; }).join()).getCause());
+         assertDoesNotThrow(() -> operation.start(() -> CompletableFuture.completedFuture(null)).join());
+     }
++
++    @Test
++    void staleCompletionCancelsAllCallersWithoutAClientErrorAndAllowsRetry() {
++        final PlayerRespawnOperation operation = new PlayerRespawnOperation();
++        final CompletableFuture<Void> transfer = new CompletableFuture<>();
++        final AtomicInteger reports = new AtomicInteger();
++        final CompletableFuture<Void> plugin = operation.start(() -> transfer);
++        final CompletableFuture<Void> client = operation.start(() -> fail("Duplicate transfer"), ignored -> reports.incrementAndGet());
++        final PlayerRespawnOperation.StaleSessionException stale = new PlayerRespawnOperation.StaleSessionException();
++        transfer.completeExceptionally(new CompletionException(stale));
++        assertSame(stale, assertThrows(CompletionException.class, plugin::join).getCause());
++        assertSame(stale, assertThrows(CompletionException.class, client::join).getCause());
++        assertEquals(0, reports.get());
++        assertDoesNotThrow(() -> operation.start(() -> CompletableFuture.completedFuture(null)).join());
++    }
++
++    @Test
++    void repeatedClicksShareOneReportAndPreserveUnrelatedFailureCauses() {
++        final PlayerRespawnOperation operation = new PlayerRespawnOperation();
++        final java.util.List<Throwable> reports = new java.util.ArrayList<>();
++        for (Throwable failure : java.util.List.of(new java.util.concurrent.CancellationException("Plugin stopped"),
++            new java.util.concurrent.RejectedExecutionException("World retired"), new IllegalStateException("Bad spawn"))) {
++            final CompletableFuture<Void> transfer = new CompletableFuture<>();
++            final CompletableFuture<Void> plugin = operation.start(() -> transfer);
++            for (int click = 0; click < 3; click++) {
++                operation.start(() -> fail("Duplicate transfer"), reports::add);
++            }
++            transfer.completeExceptionally(failure);
++            assertSame(failure, assertThrows(CompletionException.class, plugin::join).getCause());
++            assertEquals(java.util.List.of(failure), reports);
++            reports.clear();
++        }
++        operation.start(() -> CompletableFuture.failedFuture(new IllegalStateException("Plugin only")));
++        assertTrue(reports.isEmpty());
++    }
+ }
