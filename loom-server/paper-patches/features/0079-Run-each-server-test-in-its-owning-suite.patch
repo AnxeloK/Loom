@@ -1,0 +1,464 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 00:40:42 +0200
+Subject: [PATCH] Run each server test in its owning suite
+
+The environment suites already discover these classes, including the region scheduler tests. Keep the two isolated selectors for version and compatibility checks. This avoids starting another JVM and reloading the same registries for each duplicate suite.
+
+diff --git a/src/test/java/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManagerOwnerRoutingTestSuite.java b/src/test/java/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManagerOwnerRoutingTestSuite.java
+deleted file mode 100644
+index 635410e7a38d2eadbdc5389444e0c45897b13a8f..0000000000000000000000000000000000000000
+--- a/src/test/java/ca/spottedleaf/moonrise/patches/chunk_system/scheduling/ChunkHolderManagerOwnerRoutingTestSuite.java
++++ /dev/null
+@@ -1,15 +0,0 @@
+-package ca.spottedleaf.moonrise.patches.chunk_system.scheduling;
+-
+-import org.junit.platform.suite.api.ConfigurationParameter;
+-import org.junit.platform.suite.api.IncludeTags;
+-import org.junit.platform.suite.api.SelectClasses;
+-import org.junit.platform.suite.api.Suite;
+-import org.junit.platform.suite.api.SuiteDisplayName;
+-
+-@Suite
+-@SuiteDisplayName("Chunk full-status owner routing")
+-@IncludeTags("Normal")
+-@SelectClasses(ChunkHolderManagerOwnerRoutingTest.class)
+-@ConfigurationParameter(key = "TestSuite", value = "Normal")
+-public class ChunkHolderManagerOwnerRoutingTestSuite {
+-}
+\ No newline at end of file
+diff --git a/src/test/java/io/papermc/paper/plugin/manager/ExplosionDecisionTestSuite.java b/src/test/java/io/papermc/paper/plugin/manager/ExplosionDecisionTestSuite.java
+deleted file mode 100644
+index f7659ec298e0e86023a7d826085b4d9c23f01d6c..0000000000000000000000000000000000000000
+--- a/src/test/java/io/papermc/paper/plugin/manager/ExplosionDecisionTestSuite.java
++++ /dev/null
+@@ -1,13 +0,0 @@
+-package io.papermc.paper.plugin.manager;
+-
+-import org.junit.platform.suite.api.ConfigurationParameter;
+-import org.junit.platform.suite.api.IncludeTags;
+-import org.junit.platform.suite.api.SelectClasses;
+-import org.junit.platform.suite.api.Suite;
+-
+-@Suite
+-@IncludeTags("Normal")
+-@SelectClasses(ExplosionDecisionTest.class)
+-@ConfigurationParameter(key = "TestSuite", value = "Normal")
+-public class ExplosionDecisionTestSuite {
+-}
+\ No newline at end of file
+diff --git a/src/test/java/io/papermc/paper/plugin/manager/PathfindingDecisionTestSuite.java b/src/test/java/io/papermc/paper/plugin/manager/PathfindingDecisionTestSuite.java
+deleted file mode 100644
+index 6853a5a049220ef0325ad4a9964bdf5e3d163a3b..0000000000000000000000000000000000000000
+--- a/src/test/java/io/papermc/paper/plugin/manager/PathfindingDecisionTestSuite.java
++++ /dev/null
+@@ -1,7 +0,0 @@
+-package io.papermc.paper.plugin.manager;
+-import org.junit.platform.suite.api.*;
+-@Suite
+-@IncludeTags("Normal")
+-@SelectClasses(PathfindingDecisionTest.class)
+-@ConfigurationParameter(key = "TestSuite", value = "Normal")
+-public class PathfindingDecisionTestSuite {}
+diff --git a/src/test/java/io/papermc/paper/plugin/manager/compat/RegionPluginContractTestSuite.java b/src/test/java/io/papermc/paper/plugin/manager/compat/RegionPluginContractTestSuite.java
+deleted file mode 100644
+index 48e8b4f1128d38139f13e5cfebd27d7dbd244d80..0000000000000000000000000000000000000000
+--- a/src/test/java/io/papermc/paper/plugin/manager/compat/RegionPluginContractTestSuite.java
++++ /dev/null
+@@ -1,18 +0,0 @@
+-package io.papermc.paper.plugin.manager.compat;
+-
+-import io.papermc.paper.threadedregions.scheduler.RegionSchedulerRoutingTest;
+-import org.junit.platform.suite.api.ConfigurationParameter;
+-import org.junit.platform.suite.api.SelectClasses;
+-import org.junit.platform.suite.api.Suite;
+-
+-@Suite
+-@SelectClasses({
+-    PluginCompatibilityProfileTest.class,
+-    CompatibilityKernelRoutingTest.class,
+-    CompatibilityTransactionTest.class,
+-    CompatibilityApartmentTest.class,
+-    RegionSchedulerRoutingTest.class
+-})
+-@ConfigurationParameter(key = "TestSuite", value = "Normal")
+-public class RegionPluginContractTestSuite {
+-}
+diff --git a/src/test/java/net/minecraft/server/level/NavigationUpdatesTestSuite.java b/src/test/java/net/minecraft/server/level/NavigationUpdatesTestSuite.java
+deleted file mode 100644
+index d61db1461b6123682a6e1344dad9335ec31b5e7d..0000000000000000000000000000000000000000
+--- a/src/test/java/net/minecraft/server/level/NavigationUpdatesTestSuite.java
++++ /dev/null
+@@ -1,9 +0,0 @@
+-package net.minecraft.server.level;
+-
+-import org.junit.platform.suite.api.*;
+-
+-@Suite
+-@IncludeTags("Normal")
+-@SelectClasses(NavigationUpdatesTest.class)
+-@ConfigurationParameter(key = "TestSuite", value = "Normal")
+-public class NavigationUpdatesTestSuite {}
+diff --git a/src/test/java/net/minecraft/server/network/ContainerCloseTestSuite.java b/src/test/java/net/minecraft/server/network/ContainerCloseTestSuite.java
+deleted file mode 100644
+index 7af6d2d268abd6fd226d0d8f6e227aa8cb96eabb..0000000000000000000000000000000000000000
+--- a/src/test/java/net/minecraft/server/network/ContainerCloseTestSuite.java
++++ /dev/null
+@@ -1,13 +0,0 @@
+-package net.minecraft.server.network;
+-
+-import org.junit.platform.suite.api.ConfigurationParameter;
+-import org.junit.platform.suite.api.IncludeTags;
+-import org.junit.platform.suite.api.SelectClasses;
+-import org.junit.platform.suite.api.Suite;
+-
+-@Suite
+-@IncludeTags("Normal")
+-@SelectClasses(ContainerCloseTest.class)
+-@ConfigurationParameter(key = "TestSuite", value = "Normal")
+-public class ContainerCloseTestSuite {
+-}
+diff --git a/src/test/java/net/minecraft/server/network/PacketFlushTestSuite.java b/src/test/java/net/minecraft/server/network/PacketFlushTestSuite.java
+deleted file mode 100644
+index 89614addf5dc39cdf740e0001d23e343b0d179dd..0000000000000000000000000000000000000000
+--- a/src/test/java/net/minecraft/server/network/PacketFlushTestSuite.java
++++ /dev/null
+@@ -1,13 +0,0 @@
+-package net.minecraft.server.network;
+-
+-import org.junit.platform.suite.api.ConfigurationParameter;
+-import org.junit.platform.suite.api.IncludeTags;
+-import org.junit.platform.suite.api.SelectClasses;
+-import org.junit.platform.suite.api.Suite;
+-
+-@Suite
+-@IncludeTags("Normal")
+-@SelectClasses(PacketFlushTest.class)
+-@ConfigurationParameter(key = "TestSuite", value = "Normal")
+-public class PacketFlushTestSuite {
+-}
+diff --git a/src/test/java/net/minecraft/server/players/PlayerRespawnOperationTestSuite.java b/src/test/java/net/minecraft/server/players/PlayerRespawnOperationTestSuite.java
+deleted file mode 100644
+index 100a1932291273b294a075d9153ab41d42714ac6..0000000000000000000000000000000000000000
+--- a/src/test/java/net/minecraft/server/players/PlayerRespawnOperationTestSuite.java
++++ /dev/null
+@@ -1,10 +0,0 @@
+-package net.minecraft.server.players;
+-
+-import org.junit.platform.suite.api.*;
+-
+-@Suite
+-@IncludeTags("Normal")
+-@SelectClasses({PlayerRespawnOperationTest.class, org.bukkit.craftbukkit.entity.CraftPlayerRespawnTest.class})
+-@ConfigurationParameter(key = "TestSuite", value = "Normal")
+-public class PlayerRespawnOperationTestSuite {
+-}
+diff --git a/src/test/java/net/minecraft/server/players/PlayerSaveQueueTestSuite.java b/src/test/java/net/minecraft/server/players/PlayerSaveQueueTestSuite.java
+deleted file mode 100644
+index cac993165124481cd708d83ea3727c01c6811e2a..0000000000000000000000000000000000000000
+--- a/src/test/java/net/minecraft/server/players/PlayerSaveQueueTestSuite.java
++++ /dev/null
+@@ -1,16 +0,0 @@
+-package net.minecraft.server.players;
+-
+-import org.junit.platform.suite.api.ConfigurationParameter;
+-import org.junit.platform.suite.api.IncludeTags;
+-import org.junit.platform.suite.api.SelectClasses;
+-import org.junit.platform.suite.api.Suite;
+-import org.junit.platform.suite.api.SuiteDisplayName;
+-
+-@Suite
+-@SuiteDisplayName("Ordered player saves")
+-@IncludeTags("Normal")
+-@SelectClasses({PlayerSaveQueueTest.class, PreparedPlayerProgressTest.class, ExplicitPlayerSaveTest.class,
+-    net.minecraft.world.level.storage.PlayerDataCheckpointTest.class, org.bukkit.craftbukkit.entity.CraftPlayerSaveTest.class})
+-@ConfigurationParameter(key = "TestSuite", value = "Normal")
+-public class PlayerSaveQueueTestSuite {
+-}
+diff --git a/src/test/java/net/minecraft/server/threading/TickRegionsCooperativeDispatchTestSuite.java b/src/test/java/net/minecraft/server/threading/TickRegionsCooperativeDispatchTestSuite.java
+deleted file mode 100644
+index 87deef404c0ad8477a24e684551020e4aea62afb..0000000000000000000000000000000000000000
+--- a/src/test/java/net/minecraft/server/threading/TickRegionsCooperativeDispatchTestSuite.java
++++ /dev/null
+@@ -1,15 +0,0 @@
+-package net.minecraft.server.threading;
+-
+-import org.junit.platform.suite.api.ConfigurationParameter;
+-import org.junit.platform.suite.api.IncludeTags;
+-import org.junit.platform.suite.api.SelectClasses;
+-import org.junit.platform.suite.api.Suite;
+-import org.junit.platform.suite.api.SuiteDisplayName;
+-
+-@Suite
+-@SuiteDisplayName("Cooperative region dispatch")
+-@IncludeTags("Normal")
+-@SelectClasses({TickRegionsCooperativeDispatchTest.class, TickRegionsBucketOrderingTest.class})
+-@ConfigurationParameter(key = "TestSuite", value = "Normal")
+-public class TickRegionsCooperativeDispatchTestSuite {
+-}
+diff --git a/src/test/java/net/minecraft/server/threading/TickRegionsSchedulerTestSuite.java b/src/test/java/net/minecraft/server/threading/TickRegionsSchedulerTestSuite.java
+deleted file mode 100644
+index a9e7d1cac0ee6924c91bcc3155c0767349aea724..0000000000000000000000000000000000000000
+--- a/src/test/java/net/minecraft/server/threading/TickRegionsSchedulerTestSuite.java
++++ /dev/null
+@@ -1,16 +0,0 @@
+-package net.minecraft.server.threading;
+-
+-import io.papermc.paper.threadedregions.scheduler.RegionSchedulerRoutingTest;
+-import org.junit.platform.suite.api.ConfigurationParameter;
+-import org.junit.platform.suite.api.IncludeTags;
+-import org.junit.platform.suite.api.SelectClasses;
+-import org.junit.platform.suite.api.Suite;
+-import org.junit.platform.suite.api.SuiteDisplayName;
+-
+-@Suite
+-@SuiteDisplayName("Owner scheduler")
+-@IncludeTags("Normal")
+-@SelectClasses({TickRegionsSchedulerTest.class, RegionSchedulerRoutingTest.class})
+-@ConfigurationParameter(key = "TestSuite", value = "Normal")
+-public class TickRegionsSchedulerTestSuite {
+-}
+diff --git a/src/test/java/net/minecraft/server/threading/runtime/CustomSpawnerOwnerTestSuite.java b/src/test/java/net/minecraft/server/threading/runtime/CustomSpawnerOwnerTestSuite.java
+deleted file mode 100644
+index 8febf568d56aec7efef821d9cc76a77a523a400b..0000000000000000000000000000000000000000
+--- a/src/test/java/net/minecraft/server/threading/runtime/CustomSpawnerOwnerTestSuite.java
++++ /dev/null
+@@ -1,10 +0,0 @@
+-package net.minecraft.server.threading.runtime;
+-
+-import org.junit.platform.suite.api.*;
+-
+-@Suite
+-@IncludeTags("Normal")
+-@SelectClasses(CustomSpawnerOwnerTest.class)
+-@ConfigurationParameter(key = "TestSuite", value = "Normal")
+-public class CustomSpawnerOwnerTestSuite {
+-}
+diff --git a/src/test/java/net/minecraft/server/threading/runtime/NeighborReadinessTestSuite.java b/src/test/java/net/minecraft/server/threading/runtime/NeighborReadinessTestSuite.java
+deleted file mode 100644
+index 5a30a1062fe10a54a04cdf0d6ff381bb8733e0ca..0000000000000000000000000000000000000000
+--- a/src/test/java/net/minecraft/server/threading/runtime/NeighborReadinessTestSuite.java
++++ /dev/null
+@@ -1,10 +0,0 @@
+-package net.minecraft.server.threading.runtime;
+-
+-import org.junit.platform.suite.api.*;
+-
+-@Suite
+-@IncludeTags("Normal")
+-@SelectClasses(NeighborReadinessTest.class)
+-@ConfigurationParameter(key = "TestSuite", value = "Normal")
+-public class NeighborReadinessTestSuite {
+-}
+diff --git a/src/test/java/net/minecraft/server/threading/runtime/OwnerDomainExecutorCooperativeWaitTestSuite.java b/src/test/java/net/minecraft/server/threading/runtime/OwnerDomainExecutorCooperativeWaitTestSuite.java
+deleted file mode 100644
+index 1a159748840b363ab92120743f2dcb2409c62218..0000000000000000000000000000000000000000
+--- a/src/test/java/net/minecraft/server/threading/runtime/OwnerDomainExecutorCooperativeWaitTestSuite.java
++++ /dev/null
+@@ -1,15 +0,0 @@
+-package net.minecraft.server.threading.runtime;
+-
+-import org.junit.platform.suite.api.ConfigurationParameter;
+-import org.junit.platform.suite.api.IncludeTags;
+-import org.junit.platform.suite.api.SelectClasses;
+-import org.junit.platform.suite.api.Suite;
+-import org.junit.platform.suite.api.SuiteDisplayName;
+-
+-@Suite
+-@SuiteDisplayName("Cooperative owner waits")
+-@IncludeTags("Normal")
+-@SelectClasses(OwnerDomainExecutorCooperativeWaitTest.class)
+-@ConfigurationParameter(key = "TestSuite", value = "Normal")
+-public class OwnerDomainExecutorCooperativeWaitTestSuite {
+-}
+diff --git a/src/test/java/net/minecraft/server/threading/runtime/OwnerProfileTraceTestSuite.java b/src/test/java/net/minecraft/server/threading/runtime/OwnerProfileTraceTestSuite.java
+deleted file mode 100644
+index 3fb43cc3bdad0f91ecabf22282131a7183dfb3d5..0000000000000000000000000000000000000000
+--- a/src/test/java/net/minecraft/server/threading/runtime/OwnerProfileTraceTestSuite.java
++++ /dev/null
+@@ -1,13 +0,0 @@
+-package net.minecraft.server.threading.runtime;
+-
+-import org.junit.platform.suite.api.ConfigurationParameter;
+-import org.junit.platform.suite.api.IncludeTags;
+-import org.junit.platform.suite.api.SelectClasses;
+-import org.junit.platform.suite.api.Suite;
+-
+-@Suite
+-@IncludeTags("Normal")
+-@SelectClasses({OwnerProfileTraceTest.class, OwnerDomainExecutorCooperativeWaitTest.class})
+-@ConfigurationParameter(key = "TestSuite", value = "Normal")
+-public class OwnerProfileTraceTestSuite {
+-}
+diff --git a/src/test/java/net/minecraft/server/threading/runtime/OwnershipRouterTestSuite.java b/src/test/java/net/minecraft/server/threading/runtime/OwnershipRouterTestSuite.java
+deleted file mode 100644
+index 109c589c7c9c76d1fce3720dd99682aeb10e0b7d..0000000000000000000000000000000000000000
+--- a/src/test/java/net/minecraft/server/threading/runtime/OwnershipRouterTestSuite.java
++++ /dev/null
+@@ -1,15 +0,0 @@
+-package net.minecraft.server.threading.runtime;
+-
+-import org.junit.platform.suite.api.ConfigurationParameter;
+-import org.junit.platform.suite.api.IncludeTags;
+-import org.junit.platform.suite.api.SelectClasses;
+-import org.junit.platform.suite.api.Suite;
+-import org.junit.platform.suite.api.SuiteDisplayName;
+-
+-@Suite
+-@SuiteDisplayName("Published chunk readiness")
+-@IncludeTags("Normal")
+-@SelectClasses(OwnershipRouterTest.class)
+-@ConfigurationParameter(key = "TestSuite", value = "Normal")
+-public class OwnershipRouterTestSuite {
+-}
+diff --git a/src/test/java/net/minecraft/world/level/LevelCaptureContextTestSuite.java b/src/test/java/net/minecraft/world/level/LevelCaptureContextTestSuite.java
+deleted file mode 100644
+index 01972b82fb143567357cdcfcb8f3d4b1ea9c9f21..0000000000000000000000000000000000000000
+--- a/src/test/java/net/minecraft/world/level/LevelCaptureContextTestSuite.java
++++ /dev/null
+@@ -1,15 +0,0 @@
+-package net.minecraft.world.level;
+-
+-import org.junit.platform.suite.api.ConfigurationParameter;
+-import org.junit.platform.suite.api.IncludeTags;
+-import org.junit.platform.suite.api.SelectClasses;
+-import org.junit.platform.suite.api.Suite;
+-import org.junit.platform.suite.api.SuiteDisplayName;
+-
+-@Suite
+-@SuiteDisplayName("Owner-confined world mutation capture")
+-@IncludeTags("Normal")
+-@SelectClasses(LevelCaptureContextTest.class)
+-@ConfigurationParameter(key = "TestSuite", value = "Normal")
+-public class LevelCaptureContextTestSuite {
+-}
+diff --git a/src/test/java/net/minecraft/world/level/chunk/EmptyChunkPostProcessingTestSuite.java b/src/test/java/net/minecraft/world/level/chunk/EmptyChunkPostProcessingTestSuite.java
+deleted file mode 100644
+index 0dc8fc7e043d2c097099e1fc72953b566b87fb4c..0000000000000000000000000000000000000000
+--- a/src/test/java/net/minecraft/world/level/chunk/EmptyChunkPostProcessingTestSuite.java
++++ /dev/null
+@@ -1,9 +0,0 @@
+-package net.minecraft.world.level.chunk;
+-
+-import org.junit.platform.suite.api.SelectClasses;
+-import org.junit.platform.suite.api.Suite;
+-
+-@Suite
+-@SelectClasses(EmptyChunkPostProcessingTest.class)
+-class EmptyChunkPostProcessingTestSuite {
+-}
+diff --git a/src/test/java/net/minecraft/world/level/chunk/RandomTickingBlockSectionIndexTestSuite.java b/src/test/java/net/minecraft/world/level/chunk/RandomTickingBlockSectionIndexTestSuite.java
+deleted file mode 100644
+index 8e9db7946cb093e58e51456145629fb3af2bd725..0000000000000000000000000000000000000000
+--- a/src/test/java/net/minecraft/world/level/chunk/RandomTickingBlockSectionIndexTestSuite.java
++++ /dev/null
+@@ -1,15 +0,0 @@
+-package net.minecraft.world.level.chunk;
+-
+-import org.junit.platform.suite.api.ConfigurationParameter;
+-import org.junit.platform.suite.api.IncludeTags;
+-import org.junit.platform.suite.api.SelectClasses;
+-import org.junit.platform.suite.api.Suite;
+-import org.junit.platform.suite.api.SuiteDisplayName;
+-
+-@Suite
+-@SuiteDisplayName("Random tick section indexing")
+-@IncludeTags("Normal")
+-@SelectClasses(RandomTickingBlockSectionIndexTest.class)
+-@ConfigurationParameter(key = "TestSuite", value = "Normal")
+-public class RandomTickingBlockSectionIndexTestSuite {
+-}
+diff --git a/src/test/java/net/minecraft/world/level/levelgen/CustomSpawnerReadinessTestSuite.java b/src/test/java/net/minecraft/world/level/levelgen/CustomSpawnerReadinessTestSuite.java
+deleted file mode 100644
+index ed24d3fe5d882e61eb77060ea506bdab3dc40605..0000000000000000000000000000000000000000
+--- a/src/test/java/net/minecraft/world/level/levelgen/CustomSpawnerReadinessTestSuite.java
++++ /dev/null
+@@ -1,10 +0,0 @@
+-package net.minecraft.world.level.levelgen;
+-
+-import org.junit.platform.suite.api.*;
+-
+-@Suite
+-@IncludeTags("VanillaFeature")
+-@SelectClasses({CustomSpawnerReadinessTest.class, WanderingTraderReadinessTest.class})
+-@ConfigurationParameter(key = "TestSuite", value = "VanillaFeature")
+-public class CustomSpawnerReadinessTestSuite {
+-}
+diff --git a/src/test/java/net/minecraft/world/level/levelgen/structure/structures/StrongholdPiecesConcurrencyTestSuite.java b/src/test/java/net/minecraft/world/level/levelgen/structure/structures/StrongholdPiecesConcurrencyTestSuite.java
+deleted file mode 100644
+index 02f0e4a31e0c31a39e53c25f8d0bd653aa8dd368..0000000000000000000000000000000000000000
+--- a/src/test/java/net/minecraft/world/level/levelgen/structure/structures/StrongholdPiecesConcurrencyTestSuite.java
++++ /dev/null
+@@ -1,15 +0,0 @@
+-package net.minecraft.world.level.levelgen.structure.structures;
+-
+-import org.junit.platform.suite.api.ConfigurationParameter;
+-import org.junit.platform.suite.api.IncludeTags;
+-import org.junit.platform.suite.api.SelectClasses;
+-import org.junit.platform.suite.api.Suite;
+-import org.junit.platform.suite.api.SuiteDisplayName;
+-
+-@Suite
+-@SuiteDisplayName("Concurrent stronghold assembly")
+-@IncludeTags("Normal")
+-@SelectClasses(StrongholdPiecesConcurrencyTest.class)
+-@ConfigurationParameter(key = "TestSuite", value = "Normal")
+-public class StrongholdPiecesConcurrencyTestSuite {
+-}
+diff --git a/src/test/java/net/minecraft/world/level/pathfinder/PathTypeCacheConcurrencyTestSuite.java b/src/test/java/net/minecraft/world/level/pathfinder/PathTypeCacheConcurrencyTestSuite.java
+deleted file mode 100644
+index c0b0cee6fc9c4246cc6caef1a4506d1bd10919dc..0000000000000000000000000000000000000000
+--- a/src/test/java/net/minecraft/world/level/pathfinder/PathTypeCacheConcurrencyTestSuite.java
++++ /dev/null
+@@ -1,9 +0,0 @@
+-package net.minecraft.world.level.pathfinder;
+-
+-import org.junit.platform.suite.api.*;
+-
+-@Suite
+-@IncludeTags("Normal")
+-@SelectClasses(PathTypeCacheConcurrencyTest.class)
+-@ConfigurationParameter(key = "TestSuite", value = "Normal")
+-public class PathTypeCacheConcurrencyTestSuite {}
+diff --git a/src/test/java/net/minecraft/world/level/storage/LevelStorageSourceAsyncWriteTestSuite.java b/src/test/java/net/minecraft/world/level/storage/LevelStorageSourceAsyncWriteTestSuite.java
+deleted file mode 100644
+index 6f820d32efea4b7d197c3ef3bfd40ffbd89dd5c4..0000000000000000000000000000000000000000
+--- a/src/test/java/net/minecraft/world/level/storage/LevelStorageSourceAsyncWriteTestSuite.java
++++ /dev/null
+@@ -1,15 +0,0 @@
+-package net.minecraft.world.level.storage;
+-
+-import org.junit.platform.suite.api.ConfigurationParameter;
+-import org.junit.platform.suite.api.IncludeTags;
+-import org.junit.platform.suite.api.SelectClasses;
+-import org.junit.platform.suite.api.Suite;
+-import org.junit.platform.suite.api.SuiteDisplayName;
+-
+-@Suite
+-@SuiteDisplayName("Async level data writes")
+-@IncludeTags("Normal")
+-@SelectClasses(LevelStorageSourceAsyncWriteTest.class)
+-@ConfigurationParameter(key = "TestSuite", value = "Normal")
+-public class LevelStorageSourceAsyncWriteTestSuite {
+-}
+diff --git a/src/test/java/org/bukkit/craftbukkit/util/ServerShutdownThreadTestSuite.java b/src/test/java/org/bukkit/craftbukkit/util/ServerShutdownThreadTestSuite.java
+deleted file mode 100644
+index b774b8905fd0507b08b668b2fd72a9807e46caa1..0000000000000000000000000000000000000000
+--- a/src/test/java/org/bukkit/craftbukkit/util/ServerShutdownThreadTestSuite.java
++++ /dev/null
+@@ -1,15 +0,0 @@
+-package org.bukkit.craftbukkit.util;
+-
+-import org.junit.platform.suite.api.ConfigurationParameter;
+-import org.junit.platform.suite.api.IncludeTags;
+-import org.junit.platform.suite.api.SelectClasses;
+-import org.junit.platform.suite.api.Suite;
+-import org.junit.platform.suite.api.SuiteDisplayName;
+-
+-@Suite
+-@SuiteDisplayName("Bounded server shutdown")
+-@IncludeTags("Normal")
+-@SelectClasses(ServerShutdownThreadTest.class)
+-@ConfigurationParameter(key = "TestSuite", value = "Normal")
+-public class ServerShutdownThreadTestSuite {
+-}

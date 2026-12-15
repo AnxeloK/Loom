@@ -1,0 +1,278 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 00:43:45 +0200
+Subject: [PATCH] Release mock world schedulers after owner tests
+
+Each fixture owns its scheduler queues. Remove the test worlds when the fixture ends so later diagnostics cannot observe retired mocks.
+
+diff --git a/src/test/java/net/minecraft/server/level/ChunkMapTrackingTest.java b/src/test/java/net/minecraft/server/level/ChunkMapTrackingTest.java
+index 3a2d7472335f290c4df66ca91340b8cae1fc5c06..bc9b1a0a526d206571ad2d641168f5f72fcbf445 100644
+--- a/src/test/java/net/minecraft/server/level/ChunkMapTrackingTest.java
++++ b/src/test/java/net/minecraft/server/level/ChunkMapTrackingTest.java
+@@ -24,7 +24,9 @@ import net.minecraft.world.entity.EntityTypes;
+ import net.minecraft.world.level.ChunkPos;
+ import net.minecraft.world.level.Level;
+ import org.bukkit.support.environment.Normal;
++import org.junit.jupiter.api.AfterEach;
+ import org.junit.jupiter.api.BeforeAll;
++import org.junit.jupiter.api.BeforeEach;
+ import org.junit.jupiter.api.Test;
+ import io.papermc.paper.entity.activation.ActivationType;
+ import static org.junit.jupiter.api.Assertions.*;
+@@ -32,6 +34,18 @@ import static org.mockito.Mockito.*;
+ 
+ @Normal
+ class ChunkMapTrackingTest {
++    private Fixture fixture;
++
++    @BeforeEach
++    void setUp() throws Exception {
++        this.fixture = new Fixture();
++    }
++
++    @AfterEach
++    void clearTrackingWorld() {
++        TickRegions.clearWorldState(this.fixture.level);
++    }
++
+     @BeforeAll
+     static void prepareMockTypes() {
+         mock(MinecraftServer.class);
+@@ -43,7 +57,6 @@ class ChunkMapTrackingTest {
+ 
+     @Test
+     void independentRegionsKeepTheTrackerListAndIdIndexConsistent() throws Exception {
+-        final Fixture fixture = new Fixture();
+         final CyclicBarrier unguardedInsertions = new CyclicBarrier(2);
+         set(fixture.entities, "referenceToIndex", new Reference2IntOpenHashMap<Entity>() {
+             { defaultReturnValue(Integer.MIN_VALUE); }
+@@ -100,7 +113,6 @@ class ChunkMapTrackingTest {
+ 
+     @Test
+     void aViewerInAnotherWorldCanBeUnpairedUnderTheSourceOwner() throws Exception {
+-        final Fixture fixture = new Fixture();
+         final Entity entity = fixture.entity(1, 0);
+         final ServerPlayer player = fixture.viewer(mock(ServerLevel.class), 32);
+         final AtomicReference<Throwable> failure = new AtomicReference<>();
+@@ -119,7 +131,6 @@ class ChunkMapTrackingTest {
+ 
+     @Test
+     void unpairingWaitsForTheWorldOwnerWithoutTakingAnotherWorkersLease() throws Exception {
+-        final Fixture fixture = new Fixture();
+         final Entity entity = fixture.entity(1, 0);
+         final ServerPlayer player = fixture.viewer(fixture.level, 32);
+         final AtomicReference<Throwable> failure = new AtomicReference<>();
+@@ -162,7 +173,6 @@ class ChunkMapTrackingTest {
+ 
+     @Test
+     void deferredRegistrationCannotPairAnEntityThatHasAlreadyRetired() throws Exception {
+-        final Fixture fixture = new Fixture();
+         final Entity entity = fixture.entity(1, 0);
+         final ServerPlayer player = fixture.viewer(fixture.level, 32);
+         when(fixture.level.players()).thenReturn(List.of(player));
+@@ -204,7 +214,6 @@ class ChunkMapTrackingTest {
+ 
+     @Test
+     void aNestedPlayerOwnerCanUnpairWithinItsCoveringWorldLease() throws Exception {
+-        final Fixture fixture = new Fixture();
+         final Entity entity = fixture.entity(1, 0);
+         final ServerPlayer player = fixture.viewer(fixture.level, 0);
+         final AtomicReference<Throwable> failure = new AtomicReference<>();
+@@ -223,7 +232,6 @@ class ChunkMapTrackingTest {
+ 
+     @Test
+     void aFailedPairingCallbackLeavesLaterUpdatesForTheNextTrackerTick() throws Exception {
+-        final Fixture fixture = new Fixture();
+         final Entity first = fixture.entity(1, 0);
+         final Entity second = fixture.entity(2, 0);
+         final ServerPlayer player = fixture.viewer(fixture.level, 32);
+diff --git a/src/test/java/net/minecraft/server/players/InventoryCheckpointShutdownTest.java b/src/test/java/net/minecraft/server/players/InventoryCheckpointShutdownTest.java
+index 7d747204229039b88938be647176a1041dc249db..39fc9d3ba272fa12cdd1afd8edb890e6ee9c1191 100644
+--- a/src/test/java/net/minecraft/server/players/InventoryCheckpointShutdownTest.java
++++ b/src/test/java/net/minecraft/server/players/InventoryCheckpointShutdownTest.java
+@@ -23,6 +23,7 @@ import net.minecraft.world.level.ChunkPos;
+ import net.minecraft.world.level.Level;
+ import net.minecraft.world.level.storage.PlayerDataStorage;
+ import org.bukkit.support.environment.Normal;
++import org.junit.jupiter.api.AfterEach;
+ import org.junit.jupiter.api.Test;
+ 
+ import static org.junit.jupiter.api.Assertions.*;
+@@ -30,6 +31,13 @@ import static org.mockito.Mockito.*;
+ 
+ @Normal
+ class InventoryCheckpointShutdownTest {
++    private final ServerLevel level = mock(ServerLevel.class);
++
++    @AfterEach
++    void clearCheckpointWorld() {
++        TickRegions.clearWorldState(this.level);
++    }
++
+     @Test
+     void shutdownCompletesThePlayerContinuationAfterItsQueuedDiskWrite() throws Exception {
+         checkShutdown(true);
+@@ -42,7 +50,6 @@ class InventoryCheckpointShutdownTest {
+ 
+     private void checkShutdown(boolean accepted) throws Exception {
+         MinecraftServer server = mock(MinecraftServer.class);
+-        ServerLevel level = mock(ServerLevel.class);
+         ServerPlayer player = mock(ServerPlayer.class);
+         PlayerList players = mock(PlayerList.class);
+         PlayerDataStorage storage = mock(PlayerDataStorage.class);
+diff --git a/src/test/java/net/minecraft/server/threading/runtime/OwnerDomainExecutorCooperativeWaitTest.java b/src/test/java/net/minecraft/server/threading/runtime/OwnerDomainExecutorCooperativeWaitTest.java
+index 530ce12f418c9cf130bc71a78da867b1c810b342..09a872ae55b8b30b97ff228d136ce90c6597abc3 100644
+--- a/src/test/java/net/minecraft/server/threading/runtime/OwnerDomainExecutorCooperativeWaitTest.java
++++ b/src/test/java/net/minecraft/server/threading/runtime/OwnerDomainExecutorCooperativeWaitTest.java
+@@ -16,19 +16,34 @@ import net.minecraft.server.threading.TickRegions;
+ import net.minecraft.util.thread.BlockableEventLoop;
+ import net.minecraft.world.level.Level;
+ import org.bukkit.support.environment.Normal;
++import org.junit.jupiter.api.AfterEach;
+ import org.junit.jupiter.api.Assertions;
+ import org.junit.jupiter.api.Test;
+ import org.mockito.Mockito;
+ 
+ @Normal
+ class OwnerDomainExecutorCooperativeWaitTest {
++    private ServerLevel world;
++
++    private ServerLevel mockLevel(final MinecraftServer server) {
++        this.world = Mockito.mock(ServerLevel.class);
++        Mockito.when(this.world.getServer()).thenReturn(server);
++        Mockito.when(this.world.dimension()).thenReturn(Level.OVERWORLD);
++        return this.world;
++    }
++
++    @AfterEach
++    void clearWaitWorld() {
++        if (this.world != null) {
++            TickRegions.clearWorldState(this.world);
++        }
++    }
++
+ 
+     @Test
+     void globalWaitClaimsItsDeclaredRegionDependencyWithoutAnExistingRegionContext() throws InterruptedException {
+         final MinecraftServer server = Mockito.mock(MinecraftServer.class);
+-        final ServerLevel level = Mockito.mock(ServerLevel.class);
+-        Mockito.when(level.getServer()).thenReturn(server);
+-        Mockito.when(level.dimension()).thenReturn(Level.OVERWORLD);
++        final ServerLevel level = mockLevel(server);
+         final CompletableFuture<String> prerequisite = OwnerDomainExecutor.supply(
+             OwnerDomainExecutor.region(level, 512, 512, "global-region-dependency"), () -> "completed"
+         );
+@@ -67,9 +82,7 @@ class OwnerDomainExecutorCooperativeWaitTest {
+     void globalHelpingRequiresTheRegionServerAndNeverGrantsAnUnownedCallerAccess() {
+         final MinecraftServer server = Mockito.mock(MinecraftServer.class);
+         final MinecraftServer otherServer = Mockito.mock(MinecraftServer.class);
+-        final ServerLevel level = Mockito.mock(ServerLevel.class);
+-        Mockito.when(level.getServer()).thenReturn(server);
+-        Mockito.when(level.dimension()).thenReturn(Level.OVERWORLD);
++        final ServerLevel level = mockLevel(server);
+         final CompletableFuture<String> queued = OwnerDomainExecutor.supply(
+             OwnerDomainExecutor.region(level, 512, 512, "server-bound-help"), () -> "completed"
+         );
+@@ -89,9 +102,7 @@ class OwnerDomainExecutorCooperativeWaitTest {
+     @Test
+     void cooperativeWaitClaimsQueuedRegionOwnerTask() throws InterruptedException {
+         final MinecraftServer server = Mockito.mock(MinecraftServer.class);
+-        final ServerLevel level = Mockito.mock(ServerLevel.class);
+-        Mockito.when(level.getServer()).thenReturn(server);
+-        Mockito.when(level.dimension()).thenReturn(Level.OVERWORLD);
++        final ServerLevel level = mockLevel(server);
+         final OwnerDomainExecutor.Owner owner = OwnerDomainExecutor.region(level, 11, -7, "prequeued-region-task");
+         final CompletableFuture<String> queued = OwnerDomainExecutor.supply(owner, () -> "region-claimed");
+         Assertions.assertFalse(queued.isDone());
+@@ -313,9 +324,7 @@ class OwnerDomainExecutorCooperativeWaitTest {
+     @Test
+     void delegatedWorkCanCallBackIntoWaitingOwner() throws InterruptedException {
+         final MinecraftServer server = Mockito.mock(MinecraftServer.class);
+-        final ServerLevel level = Mockito.mock(ServerLevel.class);
+-        Mockito.when(level.getServer()).thenReturn(server);
+-        Mockito.when(level.dimension()).thenReturn(Level.OVERWORLD);
++        final ServerLevel level = mockLevel(server);
+         final OwnerDomainExecutor.Owner owner = OwnerDomainExecutor.region(level, 3, 7, "cooperative-wait-test");
+         final AtomicInteger callbacks = new AtomicInteger();
+         final AtomicReference<String> result = new AtomicReference<>();
+@@ -352,9 +361,7 @@ class OwnerDomainExecutorCooperativeWaitTest {
+     @Test
+     void cooperativeWaitRunsCompletingTaskOwnedByAnIdleRegion() throws InterruptedException {
+         final MinecraftServer server = Mockito.mock(MinecraftServer.class);
+-        final ServerLevel level = Mockito.mock(ServerLevel.class);
+-        Mockito.when(level.getServer()).thenReturn(server);
+-        Mockito.when(level.dimension()).thenReturn(Level.OVERWORLD);
++        final ServerLevel level = mockLevel(server);
+ 
+         // Nothing is ticking this region, so only the waiting thread can make its queued task run.
+         final OwnerDomainExecutor.Owner outer = OwnerDomainExecutor.region(level, 11, -7, "waiting-region");
+@@ -400,9 +407,7 @@ class OwnerDomainExecutorCooperativeWaitTest {
+     @Test
+     void cooperativeWaitPreservesQueuedOwnerTaskOrder() throws InterruptedException {
+         final MinecraftServer server = Mockito.mock(MinecraftServer.class);
+-        final ServerLevel level = Mockito.mock(ServerLevel.class);
+-        Mockito.when(level.getServer()).thenReturn(server);
+-        Mockito.when(level.dimension()).thenReturn(Level.OVERWORLD);
++        final ServerLevel level = mockLevel(server);
+ 
+         final OwnerDomainExecutor.Owner remote = OwnerDomainExecutor.region(level, 512, 512, "ordered-cross-region-read");
+         final List<String> order = new ArrayList<>();
+@@ -441,9 +446,7 @@ class OwnerDomainExecutorCooperativeWaitTest {
+     @Test
+     void cooperativeWaitFollowsDeclaredFutureDependency() throws InterruptedException {
+         final MinecraftServer server = Mockito.mock(MinecraftServer.class);
+-        final ServerLevel level = Mockito.mock(ServerLevel.class);
+-        Mockito.when(level.getServer()).thenReturn(server);
+-        Mockito.when(level.dimension()).thenReturn(Level.OVERWORLD);
++        final ServerLevel level = mockLevel(server);
+ 
+         final OwnerDomainExecutor.Owner remote = OwnerDomainExecutor.region(level, 512, 512, "dependent-cross-region-read");
+         final CompletableFuture<String> prerequisite = OwnerDomainExecutor.supply(remote, () -> "dependency-result");
+@@ -496,9 +499,7 @@ class OwnerDomainExecutorCooperativeWaitTest {
+     @Test
+     void cooperativeWaitLeavesTasksOwnedByALiveRegionAlone() throws InterruptedException {
+         final MinecraftServer server = Mockito.mock(MinecraftServer.class);
+-        final ServerLevel level = Mockito.mock(ServerLevel.class);
+-        Mockito.when(level.getServer()).thenReturn(server);
+-        Mockito.when(level.dimension()).thenReturn(Level.OVERWORLD);
++        final ServerLevel level = mockLevel(server);
+ 
+         final OwnerDomainExecutor.Owner remote = OwnerDomainExecutor.region(level, 512, 512, "held-region-read");
+         final CountDownLatch remoteHeld = new CountDownLatch(1);
+diff --git a/src/test/java/net/minecraft/world/level/LevelCaptureContextTest.java b/src/test/java/net/minecraft/world/level/LevelCaptureContextTest.java
+index 7fe89b065f0b09781ddbb31efddec262fd85e5cd..23a56214c1015fed3c25720dfccddb602804b9e3 100644
+--- a/src/test/java/net/minecraft/world/level/LevelCaptureContextTest.java
++++ b/src/test/java/net/minecraft/world/level/LevelCaptureContextTest.java
+@@ -33,12 +33,20 @@ import org.bukkit.event.block.BlockFertilizeEvent;
+ import org.bukkit.event.world.StructureGrowEvent;
+ import org.bukkit.plugin.PluginManager;
+ import org.bukkit.support.environment.Normal;
++import org.junit.jupiter.api.AfterEach;
+ import org.junit.jupiter.api.Assertions;
+ import org.junit.jupiter.api.Test;
+ import org.mockito.Mockito;
+ 
+ @Normal
+ public class LevelCaptureContextTest {
++    private final List<ServerLevel> worlds = new ArrayList<>();
++
++    @AfterEach
++    void clearCaptureWorlds() {
++        this.worlds.forEach(TickRegions::clearWorldState);
++    }
++
+ 
+     @Test
+     public void nestedFramesAndFrozenBarrierIsolateOperations() throws InterruptedException {
+@@ -332,9 +340,10 @@ public class LevelCaptureContextTest {
+         }
+     }
+ 
+-    private static ServerLevel mockLevel() {
++    private ServerLevel mockLevel() {
+         final ServerLevel level = Mockito.mock(ServerLevel.class);
+         Mockito.when(level.getServer()).thenReturn(Mockito.mock(MinecraftServer.class));
++        this.worlds.add(level);
+         return level;
+     }
+ 

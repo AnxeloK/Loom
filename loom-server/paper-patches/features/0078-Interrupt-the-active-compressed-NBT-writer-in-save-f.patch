@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 00:40:39 +0200
+Subject: [PATCH] Interrupt the active compressed NBT writer in save failure
+ tests
+
+
+diff --git a/src/test/java/net/minecraft/world/level/storage/PlayerDataCheckpointTest.java b/src/test/java/net/minecraft/world/level/storage/PlayerDataCheckpointTest.java
+index 8063f6208b63fdf3cfd6c9c0a77c3b7658a8f976..68d3f374dc72f840b210e7cf5e120d0409d8f34b 100644
+--- a/src/test/java/net/minecraft/world/level/storage/PlayerDataCheckpointTest.java
++++ b/src/test/java/net/minecraft/world/level/storage/PlayerDataCheckpointTest.java
+@@ -49,11 +49,12 @@ public class PlayerDataCheckpointTest {
+     @Test void failedOutputCannotReplaceTheLastSuccessfulPlayerFile() throws Exception {
+         storage.writeSaveChecked(save(1)); byte[] original = Files.readAllBytes(current());
+         CompoundTag broken = mock(CompoundTag.class); when(broken.getId()).thenReturn((byte) 10);
++        IOException interruption = new IOException("fixture interrupted compressed output");
+         doAnswer(call -> {
+             ((DataOutput) call.getArgument(0)).write(new byte[4096]);
+-            throw new IOException("fixture interrupted compressed output");
+-        }).when(broken).write(any(DataOutput.class));
+-        assertThrows(IOException.class, () -> storage.writeSaveChecked(new PlayerDataStorage.PendingSave(id.toString(), "CheckpointFixture", broken)));
++            throw interruption;
++        }).when(broken).moonrise$writeWithIdAndName(any(), anyString(), anyBoolean());
++        assertSame(interruption, assertThrows(IOException.class, () -> storage.writeSaveChecked(new PlayerDataStorage.PendingSave(id.toString(), "CheckpointFixture", broken))));
+         assertArrayEquals(original, Files.readAllBytes(current())); assertEquals(1, read(current())); noTemporaryFiles();
+     }
+     @Test void failedBackupLeavesTheCurrentInventoryUnchanged() throws Exception {
+diff --git a/src/test/java/net/minecraft/world/level/storage/SavedDataWriteFailureTest.java b/src/test/java/net/minecraft/world/level/storage/SavedDataWriteFailureTest.java
+index 686281dbac59ecc7facd1c96f5d37909616e1806..6dfbae9b6c7630dd8959715f641da4e5c97a9a64 100644
+--- a/src/test/java/net/minecraft/world/level/storage/SavedDataWriteFailureTest.java
++++ b/src/test/java/net/minecraft/world/level/storage/SavedDataWriteFailureTest.java
+@@ -35,12 +35,14 @@ class SavedDataWriteFailureTest {
+         byte[] original=Files.readAllBytes(fixture.file);
+         CompoundTag failing=mock(CompoundTag.class);
+         when(failing.getId()).thenReturn((byte)10);
++        IOException interruption = new IOException("simulated failure during saved data output");
+         doAnswer(call->{
+             // Produce bytes before the failure, as an interrupted or failed compressed write can.
+             ((DataOutput)call.getArgument(0)).write(new byte[4096]);
+-            throw new IOException("simulated failure during saved data output");
+-        }).when(failing).write(any(DataOutput.class));
+-        assertThrows(CompletionException.class,()->fixture.write(failing));
++            throw interruption;
++        }).when(failing).moonrise$writeWithIdAndName(any(), anyString(), anyBoolean());
++        CompletionException error = assertThrows(CompletionException.class, () -> fixture.write(failing));
++        assertSame(interruption, assertInstanceOf(java.io.UncheckedIOException.class, error.getCause()).getCause());
+         assertArrayEquals(original,Files.readAllBytes(fixture.file));
+         assertEquals(1,NbtIo.readCompressed(fixture.file,NbtAccounter.unlimitedHeap()).getCompoundOrEmpty("data").getIntOr("value",-1));
+         try(var files=Files.list(fixture.file.getParent())) {
