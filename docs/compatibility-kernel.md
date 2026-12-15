@@ -8,15 +8,18 @@ All views require `bukkit.command.tps`. Press Tab after `/loom ` for commands, a
 
 | Command | What it shows |
 | --- | --- |
-| `/loom` or `/loom tps` | Tick rates, recent tick times, process usage, routing modes and failure counts |
+| `/loom` | Tick rates, recent tick times, process usage, routing modes and failure counts |
+| `/loom tps` | The seven-line display with TPS, MSPT, CPU and plugin gauges, safety counters and a status line |
 | `/loom help` | Command suggestions you can select in chat |
 | `/loom regions` | Active regions, scheduled tasks, queued messages, the largest nonempty mailbox and lifetime deferrals |
 | `/loom plugins` | Up to five plugins ranked by total callback time since startup |
 | `/loom plugins <name>` | One plugin's routing mode, callback time, waits, violations, latest escalation reason and three most expensive events |
-| `/loom compatibility` | The detailed plugin, event and barrier report |
+| `/loom compatibility` | Routing, waits, violations and the top three events in chat. The console retains the detailed plugin, event and barrier report. |
 | `/loom compatibility json` | A structured report for comparing captures or attaching to an issue |
 
-The plugin list includes profiles Loom has recorded. A routing mode describes how Loom handles callbacks. Use violation counters and the log to check for errors. Callback totals include time spent waiting during dispatch and grow with event frequency. Compare two captures around the action you want to measure.
+The TPS gauge uses the one-minute rate and the configured tick target. The MSPT gauge shows the five-second average against the current tick budget, with p95 alongside it. At 20 TPS the budget is 50 ms. The plugin gauge groups native and normal profiles as fast, ordered and internal profiles as degraded, and strict profiles separately.
+
+The plugin list includes profiles Loom has recorded. Each bar shows a plugin's share of recorded callback time. Hover for the percentage and select a row to put that plugin's command in chat. A routing mode describes how Loom handles callbacks. Use violation counters and the log to check for errors. Callback totals include time spent waiting during dispatch and grow with event frequency. Compare two captures around the action you want to measure.
 
 Queued tasks include future work. Check whether deferrals or budget skips rise while a queue stays large before treating it as a delay.
 

@@ -1,0 +1,433 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 01:18:20 +0200
+Subject: [PATCH] Keep the TPS gauges and make the other Loom reports easier to
+ read in chat
+
+
+diff --git a/src/main/java/org/spigotmc/LoomTicksPerSecondCommand.java b/src/main/java/org/spigotmc/LoomTicksPerSecondCommand.java
+index d6ced8f75bd73e2321f27fe63430703360969ce3..fea6e6619fe32a876d26bf523915be0e7b0a7203 100644
+--- a/src/main/java/org/spigotmc/LoomTicksPerSecondCommand.java
++++ b/src/main/java/org/spigotmc/LoomTicksPerSecondCommand.java
+@@ -14,10 +14,12 @@ import net.kyori.adventure.text.Component;
+ import net.kyori.adventure.text.event.ClickEvent;
+ import net.kyori.adventure.text.format.NamedTextColor;
+ import net.kyori.adventure.text.format.TextColor;
++import net.kyori.adventure.text.format.TextDecoration;
+ import net.minecraft.server.threading.TickRegions;
+ import org.bukkit.Server;
+ import org.bukkit.command.Command;
+ import org.bukkit.command.CommandSender;
++import org.bukkit.entity.Player;
+ import org.bukkit.util.StringUtil;
+ import org.jspecify.annotations.NullMarked;
+ import org.jspecify.annotations.Nullable;
+@@ -75,8 +77,10 @@ public class LoomTicksPerSecondCommand extends Command {
+         if (!this.testPermission(sender)) {
+             return true;
+         }
+-        if (args.length == 0 || (args.length == 1 && args[0].equalsIgnoreCase("tps"))) {
++        if (args.length == 0) {
+             this.sendOverview(sender);
++        } else if (args.length == 1 && args[0].equalsIgnoreCase("tps")) {
++            this.sendGauges(sender);
+         } else if (args.length == 1 && args[0].equalsIgnoreCase("help")) {
+             sendHelp(sender);
+         } else if (args.length == 1 && args[0].equalsIgnoreCase("regions")) {
+@@ -89,9 +93,7 @@ public class LoomTicksPerSecondCommand extends Command {
+                 () -> sender.sendMessage(text("No profile for that plugin. Try ", NamedTextColor.YELLOW).append(link("plugins")))
+             );
+         } else if (args.length == 1 && args[0].equalsIgnoreCase("compatibility")) {
+-            for (final String line : this.diagnostics.renderHumanReadable(12, 10)) {
+-                sender.sendMessage(text(line, NamedTextColor.WHITE));
+-            }
++            this.sendCompatibility(sender);
+         } else if (args.length == 2 && args[0].equalsIgnoreCase("compatibility") && args[1].equalsIgnoreCase("json")) {
+             sender.sendMessage(text(this.diagnostics.renderStructuredJson(), NamedTextColor.GRAY));
+         } else {
+@@ -101,15 +103,19 @@ public class LoomTicksPerSecondCommand extends Command {
+         return true;
+     }
+ 
++    private static Component heading(final String name) {
++        return text("ʟᴏᴏᴍ", ACCENT).append(text("  ·  ", SUBTLE)).append(text(name, SOFT));
++    }
++
+     private static Component link(final String args) {
+         final String command = "/loom " + args;
+         return text(command, ACCENT).clickEvent(ClickEvent.suggestCommand(command));
+     }
+ 
+     private static void sendHelp(final CommandSender sender) {
+-        sender.sendMessage(text("Loom", ACCENT).append(text("  Select a command to put it in chat", SOFT)));
+-        sender.sendMessage(link("tps").append(text("  Tick times and budget", SOFT)));
+-        sender.sendMessage(link("regions").append(text("  Region queues and deferrals", SOFT)));
++        sender.sendMessage(heading("ʜᴇʟᴘ").append(text("   Select a command to put it in chat", SUBTLE)));
++        sender.sendMessage(link("tps").append(text("  Server health gauges", SOFT)));
++        sender.sendMessage(link("regions").append(text("  Queued work and delays", SOFT)));
+         sender.sendMessage(link("plugins").append(text("  Top plugins by callback time", SOFT)));
+         sender.sendMessage(link("plugins ").append(text("<name>  Timings and hot events", SOFT)));
+         sender.sendMessage(link("compatibility").append(text("  Routing and event totals", SOFT)));
+@@ -117,7 +123,101 @@ public class LoomTicksPerSecondCommand extends Command {
+     }
+ 
+     private static void line(final CommandSender sender, final String label, final String value) {
+-        sender.sendMessage(text(label + "  ", SUBTLE).append(text(value, SOFT)));
++        sender.sendMessage(text("  " + label + "  ", SUBTLE).append(text(value, SOFT)));
++    }
++
++    private record TickTimes(double average, double p95, double peak, int overBudget, int samples) {
++        static TickTimes read(final Server server, final double budget) {
++            // CraftServer returns a copy of the five-second sample.
++            final long[] ticks = server.getTickTimes();
++            if (ticks.length == 0) {
++                return new TickTimes(0, 0, 0, 0, 0);
++            }
++            Arrays.sort(ticks);
++            long total = 0;
++            int overBudget = 0;
++            for (final long tick : ticks) {
++                total += tick;
++                if (tick > budget) {
++                    overBudget++;
++                }
++            }
++            return new TickTimes((double) total / ticks.length, ticks[(int) Math.ceil(0.95D * ticks.length) - 1],
++                ticks[ticks.length - 1], overBudget, ticks.length);
++        }
++    }
++
++    private static double processLoad() {
++        return ManagementFactory.getOperatingSystemMXBean() instanceof com.sun.management.OperatingSystemMXBean os
++            ? os.getProcessCpuLoad() : -1.0D;
++    }
++
++    private static String heapUsage() {
++        final Runtime runtime = Runtime.getRuntime();
++        return ONE_DP.get().format((runtime.totalMemory() - runtime.freeMemory()) / 1_073_741_824.0D)
++            + "/" + ONE_DP.get().format(runtime.maxMemory() / 1_073_741_824.0D);
++    }
++
++    private static Component label(final String name) {
++        return text("  " + name + " ".repeat(9 - name.length()), SOFT);
++    }
++
++    private static Component bar(final double fraction, final TextColor colour) {
++        final int filled = (int) Math.round(Math.clamp(fraction, 0.0D, 1.0D) * 10);
++        return text("▰".repeat(filled) + "▱".repeat(10 - filled), colour).decorate(TextDecoration.BOLD);
++    }
++
++    private void sendGauges(final CommandSender sender) {
++        final Server server = sender.getServer();
++        final double target = server.getServerTickManager().getTickRate();
++        final double tps = server.getTPS()[0];
++        final double rate = tps / target;
++        final TextColor colour = rate >= 0.95D ? NamedTextColor.GREEN : rate >= 0.75D ? ACCENT : NamedTextColor.RED;
++        final String status = rate >= 0.95D ? "Smooth" : rate >= 0.75D ? "Active" : "Heavy";
++        sender.sendMessage(text("ʟᴏᴏᴍ", ACCENT));
++        sender.sendMessage(label("ᴛᴘꜱ").append(bar(rate, colour)).append(text("  " + ONE_DP.get().format(tps), SOFT)));
++
++        final double budget = 1_000_000_000.0D / target;
++        final TickTimes times = TickTimes.read(server, budget);
++        if (times.samples() == 0) {
++            sender.sendMessage(label("ᴍꜱᴘᴛ").append(text("Waiting for tick samples", SUBTLE)));
++        } else {
++            final double spent = times.average() / budget;
++            final TextColor cost = spent < 0.70D ? NamedTextColor.GREEN : spent < 1.0D ? NamedTextColor.YELLOW : NamedTextColor.RED;
++            final String limit = budget % 1_000_000.0D == 0 ? Long.toString((long) (budget / 1_000_000.0D)) : millis(budget);
++            sender.sendMessage(label("ᴍꜱᴘᴛ").append(bar(spent, cost))
++                .append(text("  " + millis(times.average()) + " ms / " + limit, SOFT))
++                .append(text("   p95 " + millis(times.p95()), SUBTLE)));
++        }
++        final int cores = Runtime.getRuntime().availableProcessors();
++        final double cpu = processLoad();
++        sender.sendMessage(label("ᴄᴘᴜ").append(bar(cpu, ACCENT))
++            .append(text(cpu < 0 ? "  n/a" : "  " + ONE_DP.get().format(cpu * cores) + " / " + cores + " cores", SOFT)));
++
++        final CompatibilityDiagnostics.Overview profiles = this.diagnostics.overview();
++        final int fast = profiles.nativePlugins() + profiles.normal();
++        final int degraded = profiles.ordered() + profiles.internal();
++        final int strict = profiles.strict();
++        final int total = fast + degraded + strict;
++        sender.sendMessage(label("ᴘʟᴜɢɪɴꜱ")
++            .append(bar(total == 0 ? 1.0D : (double) fast / total, fast == total ? NamedTextColor.GREEN : NamedTextColor.YELLOW))
++            .append(text("  " + fast + " fast", SOFT))
++            .append(text(" · " + degraded + " deg", degraded > 0 ? NamedTextColor.YELLOW : SUBTLE))
++            .append(text(" · " + strict + " strict", strict > 0 ? NamedTextColor.GOLD : SUBTLE))
++            .clickEvent(ClickEvent.suggestCommand("/loom plugins")));
++
++        final long owner = TickRegions.getOwnershipFailureCount() + TickRegions.getLeaseClaimFailureCount() + TickRegions.getMailboxDroppedCount();
++        final long async = profiles.asyncViolations();
++        if (async > 0 || owner > 0) {
++            sender.sendMessage(label("ꜱᴀꜰᴇᴛʏ").append(text("⚠ ", NamedTextColor.RED).decorate(TextDecoration.BOLD))
++                .append(text(quantity(async, "async violation") + " · " + owner + " owner", NamedTextColor.RED)));
++        } else {
++            sender.sendMessage(label("ꜱᴀꜰᴇᴛʏ").append(text("✔ ", NamedTextColor.GREEN).decorate(TextDecoration.BOLD))
++                .append(text("clean", NamedTextColor.GREEN)));
++        }
++        sender.sendMessage(text().append(text("  ● ", colour).decorate(TextDecoration.BOLD)).append(text(status, colour))
++            .append(text("  ·  " + quantity(server.getOnlinePlayers().size(), "player"), SOFT))
++            .append(text("  ·  " + heapUsage() + " GB", SOFT)).build());
+     }
+ 
+     private void sendOverview(final CommandSender sender) {
+@@ -126,60 +226,63 @@ public class LoomTicksPerSecondCommand extends Command {
+         final double target = tickManager.getTickRate();
+         final String state = tickManager.isSprinting() ? " · sprinting" : tickManager.isFrozen() ? " · frozen" : "";
+         final double[] tps = server.getTPS();
+-        sender.sendMessage(text("Loom", ACCENT).append(text("  " + server.getOnlinePlayers().size() + " online · "
++        sender.sendMessage(heading("ᴏᴠᴇʀᴠɪᴇᴡ").append(text("   " + server.getOnlinePlayers().size() + " online · "
+             + ONE_DP.get().format(target) + " TPS target" + state, SOFT)));
+         line(sender, "TPS (1m / 5m / 15m)", ONE_DP.get().format(tps[0]) + " / "
+             + ONE_DP.get().format(tps[1]) + " / " + ONE_DP.get().format(tps[2]));
+-        sendTickTimes(sender, server, target);
+-        sendProcessUsage(sender);
+-
++        final double budget = 1_000_000_000.0D / target;
++        final TickTimes times = TickTimes.read(server, budget);
++        if (times.samples() == 0) {
++            line(sender, "MSPT (5s)", "Waiting for tick samples");
++        } else {
++            line(sender, "MSPT (5s)", millis(times.average()) + " avg · " + millis(times.p95()) + " p95 · " + millis(times.peak()) + " peak");
++            sender.sendMessage(text("  Budget  ", SUBTLE).append(text(times.overBudget() + "/" + times.samples() + " ticks over " + millis(budget) + " ms",
++                times.overBudget() == 0 ? NamedTextColor.GREEN : NamedTextColor.YELLOW)));
++        }
++        final int cores = Runtime.getRuntime().availableProcessors();
++        final double cpu = processLoad();
++        final String usage = cpu >= 0 ? ONE_DP.get().format(cpu * cores) + "/" + cores + " cores" : "CPU unavailable";
++        line(sender, "Process", usage + " · " + heapUsage() + " GiB heap");
+         final CompatibilityDiagnostics.Overview profiles = this.diagnostics.overview();
+-        line(sender, "Profiles", profiles.nativePlugins() + " native · " + profiles.normal() + " normal · " + profiles.ordered()
++        line(sender, "Modes", profiles.nativePlugins() + " native · " + profiles.normal() + " normal · " + profiles.ordered()
+             + " ordered · " + profiles.internal() + " internal · " + profiles.strict() + " strict");
+-        sender.sendMessage(text("Since start  ", SUBTLE)
++        sender.sendMessage(text("  Since start  ", SUBTLE)
+             .append(count("Async violations", profiles.asyncViolations())).append(text(" · ", SUBTLE))
+             .append(count("Owner failures", TickRegions.getOwnershipFailureCount())));
+-        sender.sendMessage(count("Lease failures", TickRegions.getLeaseClaimFailureCount()).append(text(" · ", SUBTLE))
++        sender.sendMessage(text("  ").append(count("Lease failures", TickRegions.getLeaseClaimFailureCount())).append(text(" · ", SUBTLE))
+             .append(count("Dropped messages", TickRegions.getMailboxDroppedCount())));
+-        sender.sendMessage(link("regions").append(text("  ")).append(link("plugins")).append(text("  ")).append(link("help")));
++        sender.sendMessage(link("tps").append(text("  ")).append(link("regions")).append(text("  ")).append(link("plugins")).append(text("  ")).append(link("help")));
++    }
++
++    private static String quantity(final long value, final String noun) {
++        return value + " " + noun + (value == 1 ? "" : "s");
+     }
+ 
+     private static Component count(final String label, final long value) {
+         return text(label + " " + value, value == 0 ? SOFT : NamedTextColor.YELLOW);
+     }
+ 
+-    private static void sendTickTimes(final CommandSender sender, final Server server, final double target) {
+-        // CraftServer returns a copy of the five-second sample, so sorting never touches the server's timing data.
+-        final long[] ticks = server.getTickTimes();
+-        if (ticks.length == 0) {
+-            line(sender, "MSPT (5s)", "Waiting for tick samples");
+-        } else {
+-            Arrays.sort(ticks);
+-            final double budgetNanos = 1_000_000_000.0D / target;
+-            int overBudget = 0;
+-            long total = 0;
+-            for (final long tick : ticks) {
+-                total += tick;
+-                if (tick > budgetNanos) {
+-                    overBudget++;
+-                }
++    private void sendCompatibility(final CommandSender sender) {
++        if (!(sender instanceof Player)) {
++            for (final String line : this.diagnostics.renderHumanReadable(12, 10)) {
++                sender.sendMessage(text(line, SOFT));
+             }
+-            final long p95 = ticks[(int) Math.ceil(0.95D * ticks.length) - 1];
+-            line(sender, "MSPT (5s)", millis((double) total / ticks.length) + " avg · " + millis(p95) + " p95 · "
+-                + millis(ticks[ticks.length - 1]) + " peak");
+-            sender.sendMessage(text("Budget  ", SUBTLE).append(text(overBudget + "/" + ticks.length + " ticks over " + millis(budgetNanos) + " ms",
+-                overBudget == 0 ? NamedTextColor.GREEN : NamedTextColor.YELLOW)));
++            return;
+         }
+-    }
+-
+-    private static void sendProcessUsage(final CommandSender sender) {
+-        final Runtime runtime = Runtime.getRuntime();
+-        final int cores = runtime.availableProcessors();
+-        final double cpu = ManagementFactory.getOperatingSystemMXBean() instanceof com.sun.management.OperatingSystemMXBean os
+-            ? os.getProcessCpuLoad() : -1.0D;
+-        final String cpuUsage = cpu >= 0.0D ? ONE_DP.get().format(cpu * cores) + "/" + cores + " cores" : "CPU unavailable";
+-        line(sender, "Process", cpuUsage + " · " + ONE_DP.get().format((runtime.totalMemory() - runtime.freeMemory()) / 1_073_741_824.0D)
+-            + "/" + ONE_DP.get().format(runtime.maxMemory() / 1_073_741_824.0D) + " GiB heap");
++        final CompatibilityDiagnostics.Snapshot snapshot = this.diagnostics.snapshot();
++        sender.sendMessage(heading("ᴄᴏᴍᴘᴀᴛɪʙɪʟɪᴛʏ").append(text("   Since start", SUBTLE)));
++        line(sender, "Activity", quantity(snapshot.transactions(), "transaction") + " · " + quantity(snapshot.snapshotDeliveries(), "snapshot"));
++        line(sender, "Routing", quantity(snapshot.strictFallbacks(), "strict fallback") + " · " + quantity(snapshot.serializedHandoffs(), "handoff"));
++        line(sender, "Waits", millis(snapshot.ownerRpcWaitNanos()) + " ms owner · " + millis(snapshot.barrierWaitNanos()) + " ms barrier");
++        sender.sendMessage(text("  ").append(count("Async violations", snapshot.asyncViolations())).append(text(" · ", SUBTLE))
++            .append(count("Failed commits", snapshot.mutationCommitFailures())));
++        if (!snapshot.hotEvents().isEmpty()) {
++            sender.sendMessage(text("  Events by total time", ACCENT));
++            for (final var event : snapshot.hotEvents().subList(0, Math.min(3, snapshot.hotEvents().size()))) {
++                line(sender, event.event(), millis(event.totalNanos()) + " ms · " + quantity(event.transactions(), "call"));
++            }
++        }
++        sender.sendMessage(link("plugins").append(text("   ")).append(link("compatibility json")));
+     }
+ 
+     private static String millis(final double nanos) {
+@@ -189,9 +292,9 @@ public class LoomTicksPerSecondCommand extends Command {
+     private static void sendRegions(final CommandSender sender) {
+         final TickRegions.RuntimeDiagnostics snapshot = TickRegions.snapshotDiagnostics();
+         final var regions = snapshot.regionRuntime();
+-        sender.sendMessage(text("Loom · Regions", ACCENT));
+-        line(sender, "Now", "Active regions " + regions.activeRegions() + " · Leases " + regions.activeLeases()
+-            + " · Tracked worlds " + regions.worldsTracked());
++        sender.sendMessage(heading("ʀᴇɢɪᴏɴꜱ"));
++        line(sender, "Now", quantity(regions.activeRegions(), "active region") + " · " + quantity(regions.activeLeases(), "lease")
++            + " · " + quantity(regions.worldsTracked(), "world"));
+         long tasks = 0, messages = 0;
+         TickRegions.@Nullable WorldSchedulerDiagnostics busiest = null;
+         for (final TickRegions.WorldSchedulerDiagnostics world : snapshot.schedulerWorlds()) {
+@@ -201,34 +304,37 @@ public class LoomTicksPerSecondCommand extends Command {
+                 busiest = world;
+             }
+         }
+-        line(sender, "Queued", "Scheduled tasks " + tasks + " · Messages " + messages);
++        line(sender, "Queued", quantity(tasks, "scheduled task") + " · " + quantity(messages, "message"));
+         if (busiest != null) {
+             line(sender, "Largest mailbox", busiest.worldId() + " · " + busiest.queuedMailboxMessages() + " queued");
+         }
+-        sender.sendMessage(text("Since start", ACCENT));
+-        line(sender, "Scheduler", "Executed " + snapshot.schedulerTasksExecuted() + " · Deferrals " + snapshot.schedulerTasksDeferred());
+-        line(sender, "Mailbox", "Delivered " + snapshot.mailboxMessagesDelivered() + " · Deferrals "
+-            + snapshot.mailboxMessagesDeferred() + " · Drops " + snapshot.mailboxMessagesDropped());
++        sender.sendMessage(text("  Since start", ACCENT));
++        line(sender, "Scheduler", snapshot.schedulerTasksExecuted() + " executed · " + quantity(snapshot.schedulerTasksDeferred(), "deferral"));
++        line(sender, "Mailbox", snapshot.mailboxMessagesDelivered() + " delivered · " + quantity(snapshot.mailboxMessagesDeferred(), "deferral")
++            + " · " + quantity(snapshot.mailboxMessagesDropped(), "drop"));
+         line(sender, "Budget skips", snapshot.schedulerBudgetSkips() + " scheduler · " + snapshot.mailboxBudgetSkips() + " mailbox");
+     }
+ 
+     private void sendPlugins(final CommandSender sender) {
+         final List<PluginCompatibilityProfile.CallbackSummary> plugins = this.diagnostics.pluginCallbacks();
+-        sender.sendMessage(text("Loom · Plugin callback time since start", ACCENT));
++        sender.sendMessage(heading("ᴘʟᴜɢɪɴꜱ").append(text("   Callback time since start", SUBTLE)));
+         if (plugins.isEmpty()) {
+             sender.sendMessage(text("No plugin profiles recorded yet.", SOFT));
+             return;
+         }
++        final double total = plugins.stream().mapToDouble(PluginCompatibilityProfile.CallbackSummary::callbackTimeNanos).sum();
+         for (final PluginCompatibilityProfile.CallbackSummary plugin : plugins.subList(0, Math.min(5, plugins.size()))) {
+-            sender.sendMessage(text(plugin.plugin(), ACCENT)
+-                .clickEvent(ClickEvent.suggestCommand("/loom plugins " + plugin.plugin()))
+-                .append(text("  " + millis(plugin.callbackTimeNanos()) + " ms · " + mode(plugin.mode()), SOFT)));
++            final double share = total > 0 ? plugin.callbackTimeNanos() / total : 0;
++            sender.sendMessage(text("  ").append(bar(share, ACCENT)).append(text("  " + plugin.plugin(), SOFT))
++                .append(text("  " + millis(plugin.callbackTimeNanos()) + " ms · " + mode(plugin.mode()), SUBTLE))
++                .hoverEvent(text(ONE_DP.get().format(share * 100) + "% of plugin callback time", SOFT))
++                .clickEvent(ClickEvent.suggestCommand("/loom plugins " + plugin.plugin())));
+         }
+         sender.sendMessage(link("plugins ").append(text("<name>  Inspect a profile · " + plugins.size() + " recorded", SOFT)));
+     }
+ 
+     private static void sendPlugin(final CommandSender sender, final PluginCompatibilityProfile.Snapshot plugin) {
+-        sender.sendMessage(text(plugin.plugin() + " · " + mode(plugin.mode()), ACCENT).append(text("  Since start", SUBTLE)));
++        sender.sendMessage(heading(plugin.plugin() + " · " + mode(plugin.mode())).append(text("   Since start", SUBTLE)));
+         line(sender, "Callbacks", millis(plugin.callbackTimeNanos()) + " ms · Ordered transactions " + plugin.orderedTransactions());
+         line(sender, "Waits", millis(plugin.ownerRpcWaitNanos()) + " ms owner · " + millis(plugin.barrierTimeNanos()) + " ms barrier");
+         line(sender, "Routing", "Strict fallbacks " + plugin.strictFallbacks() + " · Serialized handoffs " + plugin.serializedHandoffs());
+@@ -238,7 +344,7 @@ public class LoomTicksPerSecondCommand extends Command {
+             line(sender, "Last escalation", plugin.escalations().getLast().reason().name().toLowerCase(Locale.ROOT).replace('_', ' '));
+         }
+         if (!plugin.hotEvents().isEmpty()) {
+-            sender.sendMessage(text("Top events by callback time", ACCENT));
++            sender.sendMessage(text("  Top events by callback time", ACCENT));
+             for (final var event : plugin.hotEvents().subList(0, Math.min(3, plugin.hotEvents().size()))) {
+                 line(sender, event.eventName(), millis(event.callbackTimeNanos()) + " ms");
+             }
+diff --git a/src/test/java/org/spigotmc/LoomTicksPerSecondCommandTest.java b/src/test/java/org/spigotmc/LoomTicksPerSecondCommandTest.java
+index d941023c1a18735fe120cd5cbc1e1b4cb00aa6e3..13897b16e7ef8e0bf9b7627f3318bee624ed6cbd 100644
+--- a/src/test/java/org/spigotmc/LoomTicksPerSecondCommandTest.java
++++ b/src/test/java/org/spigotmc/LoomTicksPerSecondCommandTest.java
+@@ -9,6 +9,8 @@ import java.util.stream.Collectors;
+ import net.kyori.adventure.text.Component;
+ import net.kyori.adventure.text.event.ClickEvent;
+ import net.kyori.adventure.text.format.NamedTextColor;
++import net.kyori.adventure.text.format.TextColor;
++import net.kyori.adventure.text.format.TextDecoration;
+ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+ import net.minecraft.server.level.ServerLevel;
+ import net.minecraft.server.threading.TickRegions;
+@@ -16,6 +18,7 @@ import net.minecraft.world.level.Level;
+ import org.bukkit.Server;
+ import org.bukkit.ServerTickManager;
+ import org.bukkit.command.CommandSender;
++import org.bukkit.entity.Player;
+ import org.bukkit.plugin.Plugin;
+ import org.bukkit.plugin.PluginDescriptionFile;
+ import org.bukkit.support.environment.Normal;
+@@ -120,6 +123,57 @@ class LoomTicksPerSecondCommandTest {
+         assertTrue(overview.contains("/loom help"));
+     }
+ 
++    @Test
++    void tpsKeepsTheSevenLineGaugesAndStatusFooter() {
++        this.setupServer(new long[] {10_000_000L, 15_000_000L});
++        when(this.sender.getServer().getServerTickManager().getTickRate()).thenReturn(20.0f);
++        when(this.sender.getServer().getTPS()).thenReturn(new double[] {19.8, 19.9, 20.0});
++        this.profile("Normal");
++        this.profile("Strict").noteStrictFallback("fallback");
++        final String[] rows = this.run("tps").split("\n");
++        assertEquals(7, rows.length);
++        assertEquals(Component.text("ʟᴏᴏᴍ", TextColor.fromHexString("#c5ff05")), this.messages.getFirst());
++        assertEquals("  ᴛᴘꜱ      ▰▰▰▰▰▰▰▰▰▰  19.8", rows[1]);
++        assertEquals("  ᴍꜱᴘᴛ     ▰▰▰▱▱▱▱▱▱▱  12.50 ms / 50   p95 15.00", rows[2]);
++        assertTrue(rows[3].startsWith("  ᴄᴘᴜ      "));
++        assertEquals("  ᴘʟᴜɢɪɴꜱ  ▰▰▰▰▰▱▱▱▱▱  1 fast · 0 deg · 1 strict", rows[4]);
++        assertTrue(rows[5].startsWith("  ꜱᴀꜰᴇᴛʏ   "));
++        assertTrue(rows[6].startsWith("  ● Smooth  ·  0 players  ·  "));
++        assertTrue(rows[6].endsWith(" GB"));
++        for (int i = 1; i <= 4; i++) {
++            assertEquals(TextDecoration.State.TRUE, this.messages.get(i).children().getFirst().decoration(TextDecoration.BOLD));
++        }
++        assertEquals(NamedTextColor.GREEN, this.messages.get(1).children().getFirst().color());
++        assertEquals(NamedTextColor.YELLOW, this.messages.get(4).children().getFirst().color());
++        assertEquals(ClickEvent.suggestCommand("/loom plugins"), this.messages.get(4).clickEvent());
++    }
++
++    @Test
++    void gaugesScaleWithTheTickTargetAndDistinguishUnsafeCalls() {
++        this.setupServer(new long[] {80_000_000L});
++        this.diagnostics.recordAsyncViolation("private detail");
++        final String output = this.run("TPS");
++        assertTrue(output.contains("80.00 ms / 100   p95 80.00"));
++        assertTrue(output.contains("● Smooth"));
++        assertTrue(output.contains("⚠ 1 async violation ·"));
++        assertFalse(output.contains("private detail"));
++        assertEquals(NamedTextColor.YELLOW, this.messages.get(2).children().getFirst().color());
++    }
++
++    @Test
++    void playerCompatibilityFitsInChatAndLinksToTheCompleteReport() {
++        final Player player = mock(Player.class);
++        when(player.hasPermission("bukkit.command.tps")).thenReturn(true);
++        doAnswer(call -> {
++            this.messages.add(call.getArgument(0));
++            return null;
++        }).when(player).sendMessage(any(Component.class));
++        assertTrue(this.command.execute(player, "loom", new String[] {"compatibility"}));
++        assertTrue(this.messages.size() <= 10);
++        assertTrue(PlainTextComponentSerializer.plainText().serialize(this.messages.getFirst()).contains("ᴄᴏᴍᴘᴀᴛɪʙɪʟɪᴛʏ"));
++        assertEquals(ClickEvent.suggestCommand("/loom compatibility json"), this.messages.getLast().children().getLast().clickEvent());
++    }
++
+     @Test
+     void emptySampleDoesNotReportZeroCostOrFailOnPercentiles() {
+         this.setupServer(new long[0]);
+@@ -150,6 +204,8 @@ class LoomTicksPerSecondCommandTest {
+         }
+         final String ranking = this.run("plugins");
+         assertTrue(ranking.contains("Example6"));
++        assertEquals(ClickEvent.suggestCommand("/loom plugins Example6"), this.messages.get(1).clickEvent());
++        assertTrue(ranking.contains("▰▰▰▱▱▱▱▱▱▱  Example6"));
+         assertTrue(ranking.indexOf("Example6") < ranking.indexOf("Example5"));
+         assertTrue(ranking.contains("Example2"));
+         assertFalse(ranking.contains("Example1"));
