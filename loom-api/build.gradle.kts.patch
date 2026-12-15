@@ -1,6 +1,6 @@
 --- a/paper-api/build.gradle.kts
 +++ b/paper-api/build.gradle.kts
-@@ -19,7 +_,11 @@
+@@ -19,7 +_,12 @@
  
  paperCheckstyle {
      customJavadocTags = projectCustomJavadocTags
@@ -9,16 +9,20 @@
 +}
 +
 +tasks.named<io.papermc.paperweight.checkstyle.tasks.MergeCheckstyleConfigs>("mergeCheckstyleConfigs") {
++    dependsOn(":applyPaperApiPatches")
 +    overrideConfigFile = layout.projectDirectory.file("../paper-api/.checkstyle/checkstyle.xml")
  }
  
  val annotationsVersion = "26.1.0"
-@@ -106,7 +_,15 @@
+@@ -106,7 +_,18 @@
      checkstyle(project(":paper-checkstyle"))
  }
  
 -val generatedDir: java.nio.file.Path = layout.projectDirectory.dir("src/generated/java").asFile.toPath()
 +// Paperweight materializes the API and test sources in a separate checkout.
++tasks.named("sourcesJar") {
++    dependsOn(":applyPaperApiPatches")
++}
 +tasks.withType<JavaCompile>().configureEach {
 +    dependsOn(":applyPaperApiPatches")
 +}

@@ -11,7 +11,7 @@
  
  plugins {
      `java-library`
-@@ -21,15 +_,31 @@
+@@ -21,15 +_,41 @@
  
  paperweight {
      minecraftVersion = providers.gradleProperty("mcVersion")
@@ -34,12 +34,22 @@
      //}
  }
  
++// The API patcher can refresh the shared Paper checkout during the same build.
++val paperCheckoutReaders = setOf(
++    "applyPaperMinecraftResourcePatches", "importPaperLibraryFiles",
++    "collectPaperATsFromPatches", "filterPaperServerFromPaper",
++)
++tasks.matching { it.name in paperCheckoutReaders }.configureEach {
++    mustRunAfter(":checkoutPaperRepo")
++}
++
  paperCheckstyle {
 -    directoriesToSkipFile = layout.projectDirectory.file(".checkstyle/ignored_directories.txt")
 +    directoriesToSkipFile = layout.projectDirectory.file("../paper-server/.checkstyle/ignored_directories.txt")
 +}
 +
 +tasks.named<io.papermc.paperweight.checkstyle.tasks.MergeCheckstyleConfigs>("mergeCheckstyleConfigs") {
++    dependsOn("applyPaperServerPatches")
 +    overrideConfigFile = layout.projectDirectory.file("../paper-server/.checkstyle/checkstyle.xml")
  }
  
