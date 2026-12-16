@@ -1,0 +1,242 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AnxeloK <95703440+AnxeloK@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 20:05:44 +0200
+Subject: [PATCH] Use the Sunset Red theme for Loom commands
+
+
+diff --git a/src/main/java/org/spigotmc/LoomTicksPerSecondCommand.java b/src/main/java/org/spigotmc/LoomTicksPerSecondCommand.java
+index fea6e6619fe32a876d26bf523915be0e7b0a7203..0e30d425abbe4008e4c37acea604b9bc532b87c5 100644
+--- a/src/main/java/org/spigotmc/LoomTicksPerSecondCommand.java
++++ b/src/main/java/org/spigotmc/LoomTicksPerSecondCommand.java
+@@ -29,9 +29,16 @@ import static net.kyori.adventure.text.Component.text;
+ @NullMarked
+ public class LoomTicksPerSecondCommand extends Command {
+ 
+-    private static final TextColor ACCENT = TextColor.fromHexString("#c5ff05");
+-    private static final TextColor SOFT = TextColor.fromHexString("#c3ccd8");
+-    private static final TextColor SUBTLE = TextColor.fromHexString("#94a3b8");
++    private static final TextColor PRIMARY = TextColor.color(0xE72C2C);
++    private static final TextColor ACCENT = TextColor.color(0xF52E28);
++    private static final TextColor SECONDARY = TextColor.color(0xE7422C);
++    private static final TextColor HIGHLIGHT = TextColor.color(0xE88C30);
++    private static final TextColor SUBTLE = TextColor.color(0xFEDCDC);
++    private static final TextColor TEXT = TextColor.color(0xFFF8F5);
++    private static final Component LOGO = text("ʟ", PRIMARY)
++        .append(text("ᴏ", TextColor.lerp(1.0F / 3.0F, PRIMARY, HIGHLIGHT)))
++        .append(text("ᴏ", TextColor.lerp(2.0F / 3.0F, PRIMARY, HIGHLIGHT)))
++        .append(text("ᴍ", HIGHLIGHT));
+     private static final ThreadLocal<DecimalFormat> ONE_DP = ThreadLocal.withInitial(() -> new DecimalFormat("0.0", DecimalFormatSymbols.getInstance(Locale.ROOT)));
+     private static final ThreadLocal<DecimalFormat> TWO_DP = ThreadLocal.withInitial(() -> new DecimalFormat("0.00", DecimalFormatSymbols.getInstance(Locale.ROOT)));
+     private static final List<String> SUBCOMMANDS = List.of("compatibility", "help", "plugins", "regions", "tps");
+@@ -95,7 +102,7 @@ public class LoomTicksPerSecondCommand extends Command {
+         } else if (args.length == 1 && args[0].equalsIgnoreCase("compatibility")) {
+             this.sendCompatibility(sender);
+         } else if (args.length == 2 && args[0].equalsIgnoreCase("compatibility") && args[1].equalsIgnoreCase("json")) {
+-            sender.sendMessage(text(this.diagnostics.renderStructuredJson(), NamedTextColor.GRAY));
++            sender.sendMessage(text(this.diagnostics.renderStructuredJson(), TEXT));
+         } else {
+             sender.sendMessage(text("Usage: " + this.usageMessage, NamedTextColor.RED));
+             return false;
+@@ -104,7 +111,7 @@ public class LoomTicksPerSecondCommand extends Command {
+     }
+ 
+     private static Component heading(final String name) {
+-        return text("ʟᴏᴏᴍ", ACCENT).append(text("  ·  ", SUBTLE)).append(text(name, SOFT));
++        return LOGO.append(text("  ·  ", SUBTLE)).append(text(name, TEXT));
+     }
+ 
+     private static Component link(final String args) {
+@@ -114,16 +121,16 @@ public class LoomTicksPerSecondCommand extends Command {
+ 
+     private static void sendHelp(final CommandSender sender) {
+         sender.sendMessage(heading("ʜᴇʟᴘ").append(text("   Select a command to put it in chat", SUBTLE)));
+-        sender.sendMessage(link("tps").append(text("  Server health gauges", SOFT)));
+-        sender.sendMessage(link("regions").append(text("  Queued work and delays", SOFT)));
+-        sender.sendMessage(link("plugins").append(text("  Top plugins by callback time", SOFT)));
+-        sender.sendMessage(link("plugins ").append(text("<name>  Timings and hot events", SOFT)));
+-        sender.sendMessage(link("compatibility").append(text("  Routing and event totals", SOFT)));
+-        sender.sendMessage(link("compatibility json").append(text("  Structured report", SOFT)));
++        sender.sendMessage(link("tps").append(text("  Server health gauges", TEXT)));
++        sender.sendMessage(link("regions").append(text("  Queued work and delays", TEXT)));
++        sender.sendMessage(link("plugins").append(text("  Top plugins by callback time", TEXT)));
++        sender.sendMessage(link("plugins ").append(text("<name>  Timings and hot events", TEXT)));
++        sender.sendMessage(link("compatibility").append(text("  Routing and event totals", TEXT)));
++        sender.sendMessage(link("compatibility json").append(text("  Structured report", TEXT)));
+     }
+ 
+     private static void line(final CommandSender sender, final String label, final String value) {
+-        sender.sendMessage(text("  " + label + "  ", SUBTLE).append(text(value, SOFT)));
++        sender.sendMessage(text("  " + label + "  ", SUBTLE).append(text(value, TEXT)));
+     }
+ 
+     private record TickTimes(double average, double p95, double peak, int overBudget, int samples) {
+@@ -159,7 +166,7 @@ public class LoomTicksPerSecondCommand extends Command {
+     }
+ 
+     private static Component label(final String name) {
+-        return text("  " + name + " ".repeat(9 - name.length()), SOFT);
++        return text("  " + name + " ".repeat(9 - name.length()), TEXT);
+     }
+ 
+     private static Component bar(final double fraction, final TextColor colour) {
+@@ -172,10 +179,10 @@ public class LoomTicksPerSecondCommand extends Command {
+         final double target = server.getServerTickManager().getTickRate();
+         final double tps = server.getTPS()[0];
+         final double rate = tps / target;
+-        final TextColor colour = rate >= 0.95D ? NamedTextColor.GREEN : rate >= 0.75D ? ACCENT : NamedTextColor.RED;
++        final TextColor colour = rate >= 0.95D ? NamedTextColor.GREEN : rate >= 0.75D ? HIGHLIGHT : NamedTextColor.RED;
+         final String status = rate >= 0.95D ? "Smooth" : rate >= 0.75D ? "Active" : "Heavy";
+-        sender.sendMessage(text("ʟᴏᴏᴍ", ACCENT));
+-        sender.sendMessage(label("ᴛᴘꜱ").append(bar(rate, colour)).append(text("  " + ONE_DP.get().format(tps), SOFT)));
++        sender.sendMessage(LOGO);
++        sender.sendMessage(label("ᴛᴘꜱ").append(bar(rate, colour)).append(text("  " + ONE_DP.get().format(tps), TEXT)));
+ 
+         final double budget = 1_000_000_000.0D / target;
+         final TickTimes times = TickTimes.read(server, budget);
+@@ -186,13 +193,13 @@ public class LoomTicksPerSecondCommand extends Command {
+             final TextColor cost = spent < 0.70D ? NamedTextColor.GREEN : spent < 1.0D ? NamedTextColor.YELLOW : NamedTextColor.RED;
+             final String limit = budget % 1_000_000.0D == 0 ? Long.toString((long) (budget / 1_000_000.0D)) : millis(budget);
+             sender.sendMessage(label("ᴍꜱᴘᴛ").append(bar(spent, cost))
+-                .append(text("  " + millis(times.average()) + " ms / " + limit, SOFT))
++                .append(text("  " + millis(times.average()) + " ms / " + limit, TEXT))
+                 .append(text("   p95 " + millis(times.p95()), SUBTLE)));
+         }
+         final int cores = Runtime.getRuntime().availableProcessors();
+         final double cpu = processLoad();
+-        sender.sendMessage(label("ᴄᴘᴜ").append(bar(cpu, ACCENT))
+-            .append(text(cpu < 0 ? "  n/a" : "  " + ONE_DP.get().format(cpu * cores) + " / " + cores + " cores", SOFT)));
++        sender.sendMessage(label("ᴄᴘᴜ").append(bar(cpu, HIGHLIGHT))
++            .append(text(cpu < 0 ? "  n/a" : "  " + ONE_DP.get().format(cpu * cores) + " / " + cores + " cores", TEXT)));
+ 
+         final CompatibilityDiagnostics.Overview profiles = this.diagnostics.overview();
+         final int fast = profiles.nativePlugins() + profiles.normal();
+@@ -201,7 +208,7 @@ public class LoomTicksPerSecondCommand extends Command {
+         final int total = fast + degraded + strict;
+         sender.sendMessage(label("ᴘʟᴜɢɪɴꜱ")
+             .append(bar(total == 0 ? 1.0D : (double) fast / total, fast == total ? NamedTextColor.GREEN : NamedTextColor.YELLOW))
+-            .append(text("  " + fast + " fast", SOFT))
++            .append(text("  " + fast + " fast", TEXT))
+             .append(text(" · " + degraded + " deg", degraded > 0 ? NamedTextColor.YELLOW : SUBTLE))
+             .append(text(" · " + strict + " strict", strict > 0 ? NamedTextColor.GOLD : SUBTLE))
+             .clickEvent(ClickEvent.suggestCommand("/loom plugins")));
+@@ -216,8 +223,8 @@ public class LoomTicksPerSecondCommand extends Command {
+                 .append(text("clean", NamedTextColor.GREEN)));
+         }
+         sender.sendMessage(text().append(text("  ● ", colour).decorate(TextDecoration.BOLD)).append(text(status, colour))
+-            .append(text("  ·  " + quantity(server.getOnlinePlayers().size(), "player"), SOFT))
+-            .append(text("  ·  " + heapUsage() + " GB", SOFT)).build());
++            .append(text("  ·  " + quantity(server.getOnlinePlayers().size(), "player"), TEXT))
++            .append(text("  ·  " + heapUsage() + " GB", TEXT)).build());
+     }
+ 
+     private void sendOverview(final CommandSender sender) {
+@@ -227,7 +234,7 @@ public class LoomTicksPerSecondCommand extends Command {
+         final String state = tickManager.isSprinting() ? " · sprinting" : tickManager.isFrozen() ? " · frozen" : "";
+         final double[] tps = server.getTPS();
+         sender.sendMessage(heading("ᴏᴠᴇʀᴠɪᴇᴡ").append(text("   " + server.getOnlinePlayers().size() + " online · "
+-            + ONE_DP.get().format(target) + " TPS target" + state, SOFT)));
++            + ONE_DP.get().format(target) + " TPS target" + state, TEXT)));
+         line(sender, "TPS (1m / 5m / 15m)", ONE_DP.get().format(tps[0]) + " / "
+             + ONE_DP.get().format(tps[1]) + " / " + ONE_DP.get().format(tps[2]));
+         final double budget = 1_000_000_000.0D / target;
+@@ -259,13 +266,13 @@ public class LoomTicksPerSecondCommand extends Command {
+     }
+ 
+     private static Component count(final String label, final long value) {
+-        return text(label + " " + value, value == 0 ? SOFT : NamedTextColor.YELLOW);
++        return text(label + " " + value, value == 0 ? TEXT : NamedTextColor.YELLOW);
+     }
+ 
+     private void sendCompatibility(final CommandSender sender) {
+         if (!(sender instanceof Player)) {
+             for (final String line : this.diagnostics.renderHumanReadable(12, 10)) {
+-                sender.sendMessage(text(line, SOFT));
++                sender.sendMessage(text(line, TEXT));
+             }
+             return;
+         }
+@@ -277,7 +284,7 @@ public class LoomTicksPerSecondCommand extends Command {
+         sender.sendMessage(text("  ").append(count("Async violations", snapshot.asyncViolations())).append(text(" · ", SUBTLE))
+             .append(count("Failed commits", snapshot.mutationCommitFailures())));
+         if (!snapshot.hotEvents().isEmpty()) {
+-            sender.sendMessage(text("  Events by total time", ACCENT));
++            sender.sendMessage(text("  Events by total time", SECONDARY));
+             for (final var event : snapshot.hotEvents().subList(0, Math.min(3, snapshot.hotEvents().size()))) {
+                 line(sender, event.event(), millis(event.totalNanos()) + " ms · " + quantity(event.transactions(), "call"));
+             }
+@@ -308,7 +315,7 @@ public class LoomTicksPerSecondCommand extends Command {
+         if (busiest != null) {
+             line(sender, "Largest mailbox", busiest.worldId() + " · " + busiest.queuedMailboxMessages() + " queued");
+         }
+-        sender.sendMessage(text("  Since start", ACCENT));
++        sender.sendMessage(text("  Since start", SECONDARY));
+         line(sender, "Scheduler", snapshot.schedulerTasksExecuted() + " executed · " + quantity(snapshot.schedulerTasksDeferred(), "deferral"));
+         line(sender, "Mailbox", snapshot.mailboxMessagesDelivered() + " delivered · " + quantity(snapshot.mailboxMessagesDeferred(), "deferral")
+             + " · " + quantity(snapshot.mailboxMessagesDropped(), "drop"));
+@@ -319,18 +326,18 @@ public class LoomTicksPerSecondCommand extends Command {
+         final List<PluginCompatibilityProfile.CallbackSummary> plugins = this.diagnostics.pluginCallbacks();
+         sender.sendMessage(heading("ᴘʟᴜɢɪɴꜱ").append(text("   Callback time since start", SUBTLE)));
+         if (plugins.isEmpty()) {
+-            sender.sendMessage(text("No plugin profiles recorded yet.", SOFT));
++            sender.sendMessage(text("No plugin profiles recorded yet.", TEXT));
+             return;
+         }
+         final double total = plugins.stream().mapToDouble(PluginCompatibilityProfile.CallbackSummary::callbackTimeNanos).sum();
+         for (final PluginCompatibilityProfile.CallbackSummary plugin : plugins.subList(0, Math.min(5, plugins.size()))) {
+             final double share = total > 0 ? plugin.callbackTimeNanos() / total : 0;
+-            sender.sendMessage(text("  ").append(bar(share, ACCENT)).append(text("  " + plugin.plugin(), SOFT))
++            sender.sendMessage(text("  ").append(bar(share, HIGHLIGHT)).append(text("  " + plugin.plugin(), TEXT))
+                 .append(text("  " + millis(plugin.callbackTimeNanos()) + " ms · " + mode(plugin.mode()), SUBTLE))
+-                .hoverEvent(text(ONE_DP.get().format(share * 100) + "% of plugin callback time", SOFT))
++                .hoverEvent(text(ONE_DP.get().format(share * 100) + "% of plugin callback time", TEXT))
+                 .clickEvent(ClickEvent.suggestCommand("/loom plugins " + plugin.plugin())));
+         }
+-        sender.sendMessage(link("plugins ").append(text("<name>  Inspect a profile · " + plugins.size() + " recorded", SOFT)));
++        sender.sendMessage(link("plugins ").append(text("<name>  Inspect a profile · " + plugins.size() + " recorded", TEXT)));
+     }
+ 
+     private static void sendPlugin(final CommandSender sender, final PluginCompatibilityProfile.Snapshot plugin) {
+@@ -344,7 +351,7 @@ public class LoomTicksPerSecondCommand extends Command {
+             line(sender, "Last escalation", plugin.escalations().getLast().reason().name().toLowerCase(Locale.ROOT).replace('_', ' '));
+         }
+         if (!plugin.hotEvents().isEmpty()) {
+-            sender.sendMessage(text("  Top events by callback time", ACCENT));
++            sender.sendMessage(text("  Top events by callback time", SECONDARY));
+             for (final var event : plugin.hotEvents().subList(0, Math.min(3, plugin.hotEvents().size()))) {
+                 line(sender, event.eventName(), millis(event.callbackTimeNanos()) + " ms");
+             }
+diff --git a/src/test/java/org/spigotmc/LoomTicksPerSecondCommandTest.java b/src/test/java/org/spigotmc/LoomTicksPerSecondCommandTest.java
+index 13897b16e7ef8e0bf9b7627f3318bee624ed6cbd..60f48ceab99dcce83aaa4e581831d6325f9c0288 100644
+--- a/src/test/java/org/spigotmc/LoomTicksPerSecondCommandTest.java
++++ b/src/test/java/org/spigotmc/LoomTicksPerSecondCommandTest.java
+@@ -97,6 +97,9 @@ class LoomTicksPerSecondCommandTest {
+     @Test
+     void helpContainsTheSameRoutesAsTabCompletion() {
+         final String help = this.run("help");
++        assertEquals(TextColor.color(0xFEDCDC), this.messages.getFirst().children().getLast().color());
++        assertEquals(TextColor.color(0xF52E28), this.messages.get(1).color());
++        assertEquals(TextColor.color(0xFFF8F5), this.messages.get(1).children().getFirst().color());
+         for (final String name : this.complete("")) {
+             if (!name.equals("help")) {
+                 assertTrue(help.contains("/loom " + name));
+@@ -132,7 +135,11 @@ class LoomTicksPerSecondCommandTest {
+         this.profile("Strict").noteStrictFallback("fallback");
+         final String[] rows = this.run("tps").split("\n");
+         assertEquals(7, rows.length);
+-        assertEquals(Component.text("ʟᴏᴏᴍ", TextColor.fromHexString("#c5ff05")), this.messages.getFirst());
++        assertEquals("ʟᴏᴏᴍ", rows[0]);
++        assertEquals(Component.text("ʟ", TextColor.color(0xE72C2C))
++            .append(Component.text("ᴏ", TextColor.color(0xE74C2D)))
++            .append(Component.text("ᴏ", TextColor.color(0xE86C2F)))
++            .append(Component.text("ᴍ", TextColor.color(0xE88C30))), this.messages.getFirst());
+         assertEquals("  ᴛᴘꜱ      ▰▰▰▰▰▰▰▰▰▰  19.8", rows[1]);
+         assertEquals("  ᴍꜱᴘᴛ     ▰▰▰▱▱▱▱▱▱▱  12.50 ms / 50   p95 15.00", rows[2]);
+         assertTrue(rows[3].startsWith("  ᴄᴘᴜ      "));
+@@ -190,6 +197,7 @@ class LoomTicksPerSecondCommandTest {
+             final String output = this.run("regions");
+             assertTrue(output.contains("Largest mailbox  minecraft:overworld"));
+             assertTrue(output.contains("Since start"));
++            assertTrue(this.messages.stream().anyMatch(line -> TextColor.color(0xE7422C).equals(line.color())));
+             verify(task, never()).run();
+         } finally {
+             TickRegions.clearWorldState(level);

@@ -37,6 +37,7 @@ Test joins, teleports, inventories, plugin menus, chunk movement, deaths and dim
 - [Getting started](docs/getting-started.md) explains installation and a first smoke test.
 - [Performance](docs/performance.md) explains how to profile and tune a real workload.
 - [Compatibility diagnostics](docs/compatibility-kernel.md) covers all `/loom` views.
+- [Sunset Red theme](docs/theme.md) lists Loom's colors and wordmark gradient.
 - [Runtime ownership](docs/runtime-ownership-model.md) explains the safety model for contributors.
 - [Patch and release workflow](docs/patch-and-release-workflow.md) explains how the latest Minecraft line is maintained and published.
 - [FAQ](docs/faq.md) gives short operational answers.
