@@ -290,7 +290,7 @@ index 0e30d425abbe4008e4c37acea604b9bc532b87c5..c4274b916eeb7456d570a70a9f29a17b
      }
  }
 diff --git a/src/test/java/org/spigotmc/LoomTicksPerSecondCommandTest.java b/src/test/java/org/spigotmc/LoomTicksPerSecondCommandTest.java
-index 60f48ceab99dcce83aaa4e581831d6325f9c0288..3bc81e2e17259853320f231b18d9055b3a276ef0 100644
+index 60f48ceab99dcce83aaa4e581831d6325f9c0288..12c826902b09ee3be5e272d87a6dec1116a3696c 100644
 --- a/src/test/java/org/spigotmc/LoomTicksPerSecondCommandTest.java
 +++ b/src/test/java/org/spigotmc/LoomTicksPerSecondCommandTest.java
 @@ -97,9 +97,9 @@ class LoomTicksPerSecondCommandTest {
@@ -314,7 +314,7 @@ index 60f48ceab99dcce83aaa4e581831d6325f9c0288..3bc81e2e17259853320f231b18d9055b
          assertTrue(overview.contains("1 normal"));
          assertTrue(overview.contains("1 strict"));
          assertTrue(overview.contains("/loom help"));
-@@ -167,18 +167,41 @@ class LoomTicksPerSecondCommandTest {
+@@ -167,18 +167,44 @@ class LoomTicksPerSecondCommandTest {
          assertEquals(NamedTextColor.YELLOW, this.messages.get(2).children().getFirst().color());
      }
  
@@ -342,8 +342,11 @@ index 60f48ceab99dcce83aaa4e581831d6325f9c0288..3bc81e2e17259853320f231b18d9055b
 +        assertEquals(7, rows.size());
 +        assertTrue(rows.get(2).contains("10.0 / 10.0 TPS"));
 +        assertTrue(rows.get(3).contains("1 of 2 over 100.00 ms"));
-+        assertTrue(rows.get(5).contains("⚠ 1 issue"));
-+        assertTrue(this.messages.get(5).hoverEvent() != null);
++        // Region counters span the entire server process, including earlier tests.
++        final long issues = 1L + TickRegions.getOwnershipFailureCount() + TickRegions.getLeaseClaimFailureCount() + TickRegions.getMailboxDroppedCount();
++        assertTrue(rows.get(5).endsWith("⚠ " + issues + (issues == 1 ? " issue" : " issues") + " since start"), rows.get(5));
++        final Component details = (Component) this.messages.get(5).hoverEvent().value();
++        assertTrue(PlainTextComponentSerializer.plainText().serialize(details).contains("Async violations  1"));
 +        assertFalse(String.join("", rows).contains("Async violations"));
 +        assertEquals(ClickEvent.suggestCommand("/loom help"), this.messages.getLast().clickEvent());
 +    }
@@ -359,7 +362,7 @@ index 60f48ceab99dcce83aaa4e581831d6325f9c0288..3bc81e2e17259853320f231b18d9055b
      }
  
      @Test
-@@ -195,9 +218,8 @@ class LoomTicksPerSecondCommandTest {
+@@ -195,9 +221,8 @@ class LoomTicksPerSecondCommandTest {
          try {
              TickRegions.sendCrossRegionMessage(level, 0, 0, "test", task);
              final String output = this.run("regions");
@@ -371,7 +374,7 @@ index 60f48ceab99dcce83aaa4e581831d6325f9c0288..3bc81e2e17259853320f231b18d9055b
              verify(task, never()).run();
          } finally {
              TickRegions.clearWorldState(level);
-@@ -212,8 +234,9 @@ class LoomTicksPerSecondCommandTest {
+@@ -212,8 +237,9 @@ class LoomTicksPerSecondCommandTest {
          }
          final String ranking = this.run("plugins");
          assertTrue(ranking.contains("Example6"));
@@ -383,7 +386,7 @@ index 60f48ceab99dcce83aaa4e581831d6325f9c0288..3bc81e2e17259853320f231b18d9055b
          assertTrue(ranking.indexOf("Example6") < ranking.indexOf("Example5"));
          assertTrue(ranking.contains("Example2"));
          assertFalse(ranking.contains("Example1"));
-@@ -228,7 +251,8 @@ class LoomTicksPerSecondCommandTest {
+@@ -228,7 +254,8 @@ class LoomTicksPerSecondCommandTest {
          profile.noteCallbackCost("SlowEvent", 25_000_000L);
          profile.noteOwnerDomainWaitViolation("private context");
          final String output = this.run("plugins", "Example");
