@@ -28,7 +28,7 @@ The important boundary is simple: a thread may only mutate state that it owns. L
 
 ## First checks after startup
 
-Run `/loom` for current tick times, tick budget and plugin routing. Use `/loom tps` for the compact gauges and safety summary. Use `/loom regions` to see queues and `/loom plugins` to find where callbacks spend time. Type `/loom ` and press Tab for completions, or select a command in `/loom help`. The commands require `bukkit.command.tps`.
+Run `/loom` for player count, server speed, slow ticks, memory use and safety issues. Hover over speed, ticks or issues for details. Use `/loom tps` for the compact gauges and safety summary. Use `/loom regions` to see queues and `/loom plugins` to find where callbacks spend time. Type `/loom ` and press Tab for completions, or select a command in `/loom help`. The commands require `bukkit.command.tps`.
 
 Test joins, teleports, inventories, plugin menus, chunk movement, deaths and dimension changes with your plugins. Check the logs for repeated owner-domain errors, async access errors and refused operations. Use `/loom compatibility` for the detailed report.
 

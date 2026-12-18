@@ -38,7 +38,7 @@ Wait for the startup message that begins with `Done`. Then run:
 
 `/version` (also `/ver`) identifies the Loom release, Minecraft version, release channel, build and commit. Its update check uses Loom's published releases for that Minecraft version; development builds check the corresponding public version branch.
 
-`/loom` shows tick rates over one, five and fifteen minutes. The five-second sample shows average, 95th percentile and peak tick times, plus the number over the current tick budget. At 20 TPS, each tick has 50 ms.
+`/loom` shows players online, server speed, ticks over budget, memory use and issues since startup. At 20 TPS, each tick has 50 ms. Hover over Speed for one-, five- and fifteen-minute rates, Ticks for average, 95th percentile and peak times over five seconds, or Issues for the individual counts. The console prints these details below each reading.
 
 `/loom tps` shows the one-minute tick rate, average tick time and p95 alongside the CPU and plugin gauges, safety status, player count and heap use.
 
